@@ -17,9 +17,10 @@
 # console. Fable 2's shaders are translated at run time by the SDK's Xenos GPU,
 # so there is no host shader step.
 #
-# Paths default to the work folder this checkout sits in, then to
-# ~/bluedragon-ps5 (the re:Blue PS5 toolchain), or PS5_PAYLOAD_SDK and
-# PS5_VULKAN_DIR from the environment.
+# Paths default to toolchain/ in this checkout (ps5/tools/copy-toolchain.sh
+# makes it), then the work folder this checkout sits in, then ~/bluedragon-ps5
+# (the re:Blue PS5 toolchain), or PS5_PAYLOAD_SDK and PS5_VULKAN_DIR from the
+# environment.
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -31,11 +32,14 @@ first_dir() { # the first argument that is a directory
     done
     echo "${1:-}"
 }
-# re:Blue's default first (the built SDK PS5_VulkanTemplate's bootstrap makes).
-sdk=${PS5_PAYLOAD_SDK:-$(first_dir "$parent/PS5_VulkanTemplate/.deps/native/ps5-payload-sdk" \
+# This checkout's own copy first (toolchain/, made by ps5/tools/copy-toolchain.sh),
+# then re:Blue's (the built SDK PS5_VulkanTemplate's bootstrap makes).
+sdk=${PS5_PAYLOAD_SDK:-$(first_dir "$root/toolchain/ps5-payload-sdk" \
+    "$parent/PS5_VulkanTemplate/.deps/native/ps5-payload-sdk" \
     "$HOME/bluedragon-ps5/PS5_VulkanTemplate/.deps/native/ps5-payload-sdk" \
     "$parent/PS5_PayloadSDK/host" "$HOME/bluedragon-ps5/PS5_PayloadSDK/host")}
-vulkan=${PS5_VULKAN_DIR:-$(first_dir "$parent/PS5_Vulkan" "$HOME/bluedragon-ps5/PS5_Vulkan")}
+vulkan=${PS5_VULKAN_DIR:-$(first_dir "$root/toolchain/PS5_Vulkan" "$parent/PS5_Vulkan" \
+    "$HOME/bluedragon-ps5/PS5_Vulkan")}
 rexsdk=$root/thirdparty/rexglue-sdk
 title_id=PPSA99214
 copy_to=${FABLE2_PS5_COPY_TO:-}

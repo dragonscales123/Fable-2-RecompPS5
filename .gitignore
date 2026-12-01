@@ -9,6 +9,8 @@ default.xex
 
 # --- Build artifacts --------------------------------------------------------
 out
+# PS5 toolchain copy (ps5/tools/copy-toolchain.sh)
+/toolchain/
 generated
 nul
 
