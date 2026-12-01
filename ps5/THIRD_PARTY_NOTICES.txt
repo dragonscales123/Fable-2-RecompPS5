@@ -1,0 +1,26 @@
+Fable 2 Recomp PS5 - third-party notices
+========================================
+
+Frame generation (Lossless Scaling's LSFG)
+------------------------------------------
+This build includes the LSFG frame generation backend from lsfg-vk and the
+Eden Emulator Project, by way of Swordpdf/ps5-mvfg:
+
+  Copyright 2025 lsfg-vk
+  Copyright 2026 Eden Emulator Project
+  License: GNU General Public License v3.0 or later (LICENSE-GPL-3.0.txt)
+
+Because of it, this build as a whole is distributed under the GPL-3.0. The
+complete corresponding source code is public:
+
+  https://github.com/dragonscales123/Fable-2-RecompPS5  (branch ps5-port)
+  https://github.com/dragonscales123/rexglue-sdk-PS5    (branch fable2-ps5,
+      src/ui/vulkan/lsfg)
+
+The frame generation shaders are NOT included. They are read at run time from
+your own copy of Lossless.dll (Lossless Scaling, a paid app), which you supply.
+Nothing of Lossless Scaling is distributed with this build.
+
+The rest of the port is built on the ReXGlue SDK (BSD-style license, portions
+from the Xenia project) and himdo's Fable 2 recompilation (MIT); see their
+repositories for their license texts.
