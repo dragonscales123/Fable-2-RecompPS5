@@ -6,10 +6,10 @@ its Vulkan backend, with Mesa's RADV linked into the title, and runs on the
 SDK's PS5 port (github.com/dragonscales123/rexglue-sdk-PS5, branch
 `fable2-ps5`: the PS5 port with himdo's Fable 2 SDK changes merged in).
 
-Status: **work in progress, playable.** The game boots and runs on a PS5, held
-at its 60 fps cap in normal gameplay; the busiest view of Bowerstone Market
-runs at about 49 fps so far (55-60 fps elsewhere). See the progress list in
-the README.
+Status: **work in progress, playable.** The game runs on a PS5 at its 60 fps
+cap in most of the game; the busiest view of Bowerstone Market runs at about
+47-48 fps at 2x (about 50 at 1x). See the README for features and the release
+history.
 
 You need your own Fable 2 GOTY (USA/Europe) disc. Nothing from the game is in
 this repository.
@@ -33,8 +33,10 @@ this repository.
   `ps5/build.sh` initialises the SDK's own submodules and applies its PS5
   patches for SDL and FFmpeg the first time it runs.
 
-`ps5/build.sh` looks for the toolchain next to this checkout, then in
-`~/bluedragon-ps5` (the re:Blue PS5 work folder). Point it elsewhere with
+`ps5/build.sh` looks for the toolchain in `toolchain/` in this checkout
+(`ps5/tools/copy-toolchain.sh` copies it there from `~/bluedragon-ps5`), then
+next to this checkout, then in `~/bluedragon-ps5` (the re:Blue PS5 work
+folder). Point it elsewhere with
 `--sdk` (the built payload SDK: `toolchain/prospero.cmake` and
 `bin/prospero-lld`) and `--vulkan` (PS5_Vulkan).
 
