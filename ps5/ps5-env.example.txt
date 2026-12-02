@@ -12,8 +12,9 @@
 
 # Frame generation (the menu's "Frame generation" row) needs your own
 # Lossless.dll from Lossless Scaling (a paid app, version 3.2.2.0) copied
-# next to eboot.bin; it is not included. lossless/off:
-#REX_FRAME_GENERATION=lossless
+# next to eboot.bin; it is not included. lossless_quality (less shimmer),
+# lossless or off:
+#REX_FRAME_GENERATION=lossless_quality
 # Optical flow detail for frame generation, 0.25-1 (lower is faster):
 #REX_LSFG_FLOW_SCALE=1.0
 
