@@ -95,8 +95,15 @@ than the last.
 The title link writes it into `param.json` as `contentVersion` (`01.005.004`),
 which the PS5 and the Recomp Store compare; the log has a `PS5 version:` line,
 and the debug overlay shows it with the commit (`1.005.004 (abc1234)`). GitHub
-releases are tagged `v1.005.004`. Bump `ps5/build-number.txt` for every build
-that goes out.
+releases are tagged `v1.005.004`.
+
+For every build that goes out, bump `ps5/build-number.txt` **and** set the same
+number as `contentVersion` in `ps5/sce_sys/param.json`, in the same commit. The
+console compares `contentVersion` to find updates, and the ProsperoStore
+catalog reads it from that committed file at the release tag (not from the
+zip), so a template left at `01.000.000` hides the update from consoles. The
+build stops when the two disagree. The Recomp Store follows the GitHub
+releases themselves.
 
 ## Install
 
