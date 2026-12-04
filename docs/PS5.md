@@ -81,6 +81,23 @@ The dashboard icon (`ps5/sce_sys/icon0.png`) is a plain placeholder. To use
 your own, put a 512x512 PNG at `ps5/sce_sys/icon0.local.png`; git ignores it
 and the build uses it in place of the placeholder.
 
+## Version numbers
+
+Each release is numbered `1.MMM.BBB`: the major version of the upstream
+[Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) release the port is
+based on, its minor version (three digits; `ps5/upstream-version.txt`, now
+`1.5`) and the PS5 build number from `ps5/build-number.txt` (three digits).
+Build 4 on upstream 1.5 is `1.005.004`; Public Betas 1-3 count as builds 1-3,
+and a merge of a later upstream (1.6) would give `1.006.<build>`. Upstream's
+patch number is left out, so the build number alone keeps every release higher
+than the last.
+
+The title link writes it into `param.json` as `contentVersion` (`01.005.004`),
+which the PS5 and the Recomp Store compare; the log has a `PS5 version:` line,
+and the debug overlay shows it with the commit (`1.005.004 (abc1234)`). GitHub
+releases are tagged `v1.005.004`. Bump `ps5/build-number.txt` for every build
+that goes out.
+
 ## Install
 
 1. Copy the title folder to `/data/homebrew/PPSA99214/` on the console.

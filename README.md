@@ -79,6 +79,10 @@ Quieter views reach the 60 fps cap.
 
 ## 📝 Release history
 
+### Version numbers
+
+From the next release on, builds are numbered **`1.MMM.BBB`**: the [upstream Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) version the port is based on (1.5 → `1.005`) and the PS5 build number (`004`, `005`, …). The next release is **`1.005.004`**, after Public Betas 1–3 (builds 1–3). The PS5 and the Recomp Store see it as the game's version, so updates are detected properly; the debug overlay and the log show it too. Releases are tagged `v1.005.004` and so on. [docs/PS5.md](docs/PS5.md#version-numbers) has the details.
+
 ### Public Beta 3 (2026-11-30)
 
 - **Frame generation (optional)** with your own Lossless Scaling `Lossless.dll`: 30 fps shown as about 60, from a new **Frame generation** row in the graphics menu.

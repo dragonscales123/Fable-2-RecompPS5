@@ -161,8 +161,45 @@ if(NOT FABLE2_BUILD_ID)
     set(FABLE2_BUILD_ID "unknown")
 endif()
 
+# PS5 release version 1.MMM.BBB: upstream's major and minor version (the
+# himdo/Fable-2-Recomp release the port is based on, ps5/upstream-version.txt)
+# and the PS5 build number (ps5/build-number.txt), three digits each; see
+# docs/PS5.md. It goes into param.json's contentVersion (ps5/link-title.sh),
+# the debug overlay and the log.
+set(FABLE2_PS5_VERSION "")
+set(FABLE2_PS5_BUILD "0")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps5/build-number.txt" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ps5/upstream-version.txt")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/ps5/build-number.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ps5/upstream-version.txt")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/ps5/build-number.txt" _fable2_build
+         LIMIT_COUNT 1 REGEX "^[0-9]+$")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/ps5/upstream-version.txt" _fable2_upstream
+         LIMIT_COUNT 1 REGEX "^[0-9]+\\.[0-9]+")
+    if(_fable2_build AND _fable2_upstream MATCHES "^([0-9]+)\\.([0-9]+)")
+        set(_fable2_major "${CMAKE_MATCH_1}")
+        math(EXPR _fable2_minor "${CMAKE_MATCH_2}")
+        math(EXPR FABLE2_PS5_BUILD "${_fable2_build}")
+        string(LENGTH "00${_fable2_minor}" _len)
+        math(EXPR _start "${_len} - 3")
+        string(SUBSTRING "00${_fable2_minor}" ${_start} 3 _fable2_minor3)
+        string(LENGTH "00${FABLE2_PS5_BUILD}" _len)
+        math(EXPR _start "${_len} - 3")
+        string(SUBSTRING "00${FABLE2_PS5_BUILD}" ${_start} 3 _fable2_build3)
+        set(FABLE2_PS5_VERSION "${_fable2_major}.${_fable2_minor3}.${_fable2_build3}")
+        string(LENGTH "0${_fable2_major}" _len)
+        math(EXPR _start "${_len} - 2")
+        string(SUBSTRING "0${_fable2_major}" ${_start} 2 _fable2_major2)
+        set(FABLE2_PS5_CONTENT_VERSION "${_fable2_major2}.${_fable2_minor3}.${_fable2_build3}")
+        message(STATUS "Fable 2 PS5 version ${FABLE2_PS5_VERSION} (build ${FABLE2_PS5_BUILD}, ${FABLE2_BUILD_ID})")
+    endif()
+endif()
+
 target_compile_definitions(fable_2 PRIVATE
     FABLE2_BUILD_ID="${FABLE2_BUILD_ID}"
+    FABLE2_PS5_VERSION="${FABLE2_PS5_VERSION}"
+    FABLE2_PS5_BUILD=${FABLE2_PS5_BUILD}
     FABLE2_BUILD_PROFILE="${FABLE2_BUILD_PROFILE}"
     FABLE2_NATIVE_CONFIGURATION="$<CONFIG>"
     FABLE2_NATIVE_SDK="$<IF:$<BOOL:${FABLE2_CODEGEN_TOOL}>,source-built,external>"

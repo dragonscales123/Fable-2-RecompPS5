@@ -336,7 +336,20 @@ class Fable2App : public rex::ReXApp {
     // This describes the linked build, not a guarantee about DLLs replaced later.
     REXSYS_INFO("[native-build] build={} configuration={} linked_sdk={}", FABLE2_BUILD_ID,
                 FABLE2_NATIVE_CONFIGURATION, FABLE2_NATIVE_SDK);
+#if defined(FABLE2_PS5_VERSION)
+    if (FABLE2_PS5_VERSION[0]) {
+      // 1.MMM.BBB (docs/PS5.md), then the commit.
+      REXSYS_INFO("PS5 version: {} (build {}, {})", FABLE2_PS5_VERSION, FABLE2_PS5_BUILD,
+                  FABLE2_BUILD_ID);
+      static const std::string overlay_label =
+          std::string(FABLE2_PS5_VERSION) + " (" + FABLE2_BUILD_ID + ")";
+      rex::ui::SetDebugOverlayBuildLabel(overlay_label.c_str());
+    } else {
+      rex::ui::SetDebugOverlayBuildLabel(FABLE2_BUILD_ID);
+    }
+#else
     rex::ui::SetDebugOverlayBuildLabel(FABLE2_BUILD_ID);
+#endif
     const std::filesystem::path exe_dir =
         rex::filesystem::GetExecutableFolder();
     fable2::config::Load(exe_dir / "fable2_config.toml");

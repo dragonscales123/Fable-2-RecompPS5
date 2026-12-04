@@ -189,14 +189,24 @@ app="$dist/$title_id"
 mkdir -p "$app/sce_sys" "$app/sce_module"
 "$tool" self --sign --in "$work/eboot.elf.new" --out "$app/eboot.bin" --magic 0x1D3D154F
 "$tool" self --inspect --file "$app/eboot.bin" > /dev/null
-python3 - "$param_template" "$app/sce_sys/param.json" "$title_id" "$title_name" <<'PY'
-import json, sys
-template, out, title_id, name = sys.argv[1:]
+# contentVersion: the PS5 release version 1.MMM.BBB as XX.YYY.ZZZ (upstream
+# major, upstream minor, PS5 build number; docs/PS5.md), which the Recomp Store
+# compares. Read at link time, so a new build number needs no reconfigure.
+build_number=$(head -n1 "${build_number_file:-/dev/null}" 2>/dev/null | tr -dc 0-9)
+upstream_version=$(head -n1 "${upstream_version_file:-/dev/null}" 2>/dev/null | tr -dc 0-9.)
+python3 - "$param_template" "$app/sce_sys/param.json" "$title_id" "$title_name" \
+    "${upstream_version:-}" "${build_number:-0}" <<'PY'
+import json, re, sys
+template, out, title_id, name, upstream, build = sys.argv[1:7]
 param = json.load(open(template))
 param["titleId"] = title_id
 param["conceptId"] = title_id[4:]
 param["contentId"] = f"UP9000-{title_id}_00-FABLE2PS5000000"
 param["localizedParameters"]["en-US"]["titleName"] = name
+match = re.match(r"(\d+)\.(\d+)", upstream)
+if match:
+    param["contentVersion"] = f"{int(match[1]):02d}.{int(match[2]):03d}.{int(build or 0):03d}"
+    print(f"contentVersion {param['contentVersion']}")
 json.dump(param, open(out, "w"), indent=2)
 PY
 # A personal icon (icon0.local.png next to the placeholder, ignored by git)
