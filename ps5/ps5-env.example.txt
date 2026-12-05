@@ -18,6 +18,11 @@
 # Optical flow detail for frame generation, 0.25-1 (lower is faster):
 #REX_LSFG_FLOW_SCALE=1.0
 
+# Accurate depth (the menu's "Accurate depth" row): exact Xbox 360 float24
+# depth, which the glowing trail needs; false is faster in busy scenes but the
+# trail disappears when you look along it.
+#REX_DEPTH_FLOAT24_CONVERT_IN_PIXEL_SHADER=false
+
 # Internal resolution scale: 2 = 2560x1440 (PS5 default), 1 = 1280x720.
 #REX_DRAW_RESOLUTION_SCALE_X=1
 #REX_DRAW_RESOLUTION_SCALE_Y=1

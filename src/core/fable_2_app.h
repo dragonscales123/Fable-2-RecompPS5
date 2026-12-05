@@ -110,6 +110,25 @@ class Fable2App : public rex::ReXApp {
     std::string plugin = config.gpu_plugin.empty() ? "xenos" : config.gpu_plugin;
     config.gpu_plugin = plugin;
 #if REX_PLATFORM_PS5
+    // Fable II's glowing trail is drawn flat on the ground at the ground's own
+    // depth: with float24 depth stored as host 32-bit floats, tiny
+    // interpolation differences hide it whenever the camera looks along the
+    // path (the Xbox 360's float24 makes the two depths equal). Exact float24
+    // depth in the pixel shader, truncating (conservative depth keeps the
+    // early depth rejection) and once per pixel: ~10% of the GPU at the busy
+    // square instead of ~25% for the rounding, per-sample form. The graphics
+    // menu's "Accurate depth" row (ps5-graphics.txt) turns it off.
+    {
+      auto seed = [](const char* name, const char* value) {
+        if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault &&
+            rex::cvar::SetFlagByName(name, value)) {
+          REXSYS_INFO("[fable2-config] seeded {}={}", name, value);
+        }
+      };
+      seed("depth_float24_convert_in_pixel_shader", "true");
+      seed("depth_float24_round", "false");
+      seed("depth_float24_convert_per_sample", "false");
+    }
     // Fable II's breadcrumb trail sits on the ground with a constant polygon
     // offset: with the host's relative depth bias it shrinks far from the
     // camera and the ground hides the sparkles whenever the camera looks along
