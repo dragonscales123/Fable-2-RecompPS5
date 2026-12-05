@@ -13,7 +13,7 @@ This repository is the PS5 port only. For the Windows version, use [the original
 
 ## 📥 Download and install
 
-Get the latest build from the [Releases](https://github.com/dragonscales123/Fable-2-RecompPS5/releases) page (currently **Public Beta 3**, `ps5-public-build-beta3`). Its release notes have the full steps; in short:
+Get the latest build from the [Releases](https://github.com/dragonscales123/Fable-2-RecompPS5/releases) page (currently version **1.005.004**, tag `v1.005.004`). Its release notes have the full steps; in short:
 
 1. Extract your Fable II GOTY `.iso` with **extract-xiso** (or the **Xisogui** front end).
 2. Unzip the release (a `PPSA99214` folder) and copy everything from the extracted game into it, next to `eboot.bin`.
@@ -46,7 +46,9 @@ Click the **touchpad** and press **Options** at the same time. Use the **D-pad**
 | Texture filtering | Game default, Off, 2x–16x anisotropic | Applies immediately |
 | Anti-aliasing | Off, FXAA, FXAA Extreme | Applies immediately |
 | Frame rate cap | 30, 60, Uncapped | Applies immediately |
-| Frame generation | Off, Lossless (30 -> 60) | Needs your own `Lossless.dll` |
+| Frame generation | Off, Lossless Quality, Lossless (30 -> 60) | Needs your own `Lossless.dll`; Quality shimmers less |
+| Frame gen detail | Full, Half | Half is faster |
+| Accurate depth | On, Off | On (default) is needed for the glowing trail; Off is faster in busy scenes. Applies after a restart |
 
 Your choices are saved to `ps5-graphics.txt` next to `eboot.bin` and kept between launches. Delete that file to go back to the defaults.
 
@@ -55,7 +57,7 @@ Your choices are saved to `ps5-graphics.txt` next to `eboot.bin` and kept betwee
 If you own **Lossless Scaling** (a paid app on Steam), the game can generate a frame between every two real ones: it runs at 30 fps and shows close to 60. The frame generation shaders come from your own copy of `Lossless.dll`; **nothing of Lossless Scaling is included** in this repository or its releases.
 
 1. Copy `Lossless.dll` from your Lossless Scaling folder (usually `C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\`; version 3.2.2.0 is the one tested) to `/data/homebrew/PPSA99214/`.
-2. In the graphics menu, set **Frame generation** to **Lossless (30 -> 60)**. The frame rate cap switches to 30 fps automatically.
+2. In the graphics menu, set **Frame generation** to **Lossless Quality (30 -> 60)** (less shimmer) or **Lossless**. The frame rate cap switches to 30 fps automatically. **Frame gen detail: Half** saves GPU time.
 
 The game still responds like a 30 fps game, with a little more input lag, and there can be a slight shimmer around your character when moving.
 
@@ -71,7 +73,9 @@ Benchmark: the busiest view of Bowerstone Market, walking toward the crowd in th
 | Build from 2026-11-14 | ~32 fps | — |
 | Public Beta 1 | ~49 fps | ~43 fps |
 | Public Beta 2 and 3 | ~50 fps | ~47–48 fps |
-| Beta 3 with frame generation | — | 30 fps, shown as ~60 |
+| 1.005.004, accurate depth on (default) | — | ~42 fps |
+| 1.005.004, accurate depth off | — | ~47 fps |
+| With frame generation | — | 30 fps, shown as ~60 |
 
 Quieter views reach the 60 fps cap.
 
@@ -81,7 +85,15 @@ Quieter views reach the 60 fps cap.
 
 ### Version numbers
 
-From the next release on, builds are numbered **`1.MMM.BBB`**: the [upstream Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) version the port is based on (1.5 → `1.005`) and the PS5 build number (`004`, `005`, …). The next release is **`1.005.004`**, after Public Betas 1–3 (builds 1–3). The PS5 and the Recomp Store see it as the game's version, so updates are detected properly; the debug overlay and the log show it too. Releases are tagged `v1.005.004` and so on. [docs/PS5.md](docs/PS5.md#version-numbers) has the details.
+Since 1.005.004, releases are numbered **`1.MMM.BBB`**: the [upstream Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) version the port is based on (1.5 → `1.005`) and the PS5 build number (`004`, `005`, …). The first is **`1.005.004`**, after Public Betas 1–3 (builds 1–3). The PS5 and the Recomp Store see it as the game's version, so updates are detected properly; the debug overlay and the log show it too. Releases are tagged `v1.005.004` and so on. [docs/PS5.md](docs/PS5.md#version-numbers) has the details.
+
+### 1.005.004 (2026-12-04)
+
+- **The glowing trail stays visible.** It used to vanish whenever the camera looked straight along the path. The trail is drawn flat on the ground, and the PS5 now stores depth the way the Xbox 360 does, so the ground no longer hides it. A new **Accurate depth** switch in the graphics menu turns this off for a few more frames per second in busy scenes (the trail then misbehaves again).
+- **Lossless Quality frame generation:** LSFG 3.1's quality mode, with less shimmer around moving characters. It's the first choice when you turn frame generation on; plain Lossless is still there.
+- **Frame gen detail:** Full or Half (half-resolution motion, less GPU time).
+- **Version numbers:** releases are now numbered `1.MMM.BBB` (see above), so the PS5 and the Recomp Store detect updates.
+- **Shadow fix from upstream:** depth offsets are applied the way the Xbox 360 does, which upstream found fixes flickering false shadows on roads.
 
 ### Public Beta 3 (2026-11-30)
 
@@ -132,11 +144,11 @@ Replace `eboot.bin`, `sce_sys/`, `sce_module/`, `data/scripts/recomp/` and the t
 ## 🐞 Known issues
 
 - The busiest areas still run below 60 fps without frame generation.
-- From some camera angles (mostly looking straight ahead), the glowing breadcrumb trail can pop in and out.
+- With **Accurate depth** off, the glowing trail disappears when you look straight along it.
 - Opening the graphics menu can also briefly open the map or the pause menu, depending on which button lands first.
 - With frame generation on, there can be a slight shimmer around your character when moving.
 
-**Working on next:** a locked 60 fps in the heaviest areas at 2x, and the glowing trail.
+**Working on next:** a locked 60 fps in the heaviest areas at 2x, and making accurate depth cheaper.
 
 ---
 
