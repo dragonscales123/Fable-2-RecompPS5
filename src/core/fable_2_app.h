@@ -110,6 +110,16 @@ class Fable2App : public rex::ReXApp {
     std::string plugin = config.gpu_plugin.empty() ? "xenos" : config.gpu_plugin;
     config.gpu_plugin = plugin;
 #if REX_PLATFORM_PS5
+    // Fable II's breadcrumb trail sits on the ground with a constant polygon
+    // offset: with the host's relative depth bias it shrinks far from the
+    // camera and the ground hides the sparkles whenever the camera looks along
+    // the path. Apply it as an absolute offset, as the Xbox 360 does.
+    if (rex::cvar::GetFlagSource("depth_float24_absolute_polygon_offset") ==
+        rex::cvar::Source::kDefault) {
+      if (rex::cvar::SetFlagByName("depth_float24_absolute_polygon_offset", "true")) {
+        REXSYS_INFO("[fable2-config] seeded depth_float24_absolute_polygon_offset=true");
+      }
+    }
     // 2x internal resolution (2560x1440) by default on the PS5. Seeded only at
     // the compiled default, so the in-game graphics menu (touchpad + Options,
     // saved to ps5-graphics.txt) or ps5-env.txt can choose 1x. Seeded here, before
