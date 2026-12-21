@@ -510,7 +510,16 @@ class Fable2App : public rex::ReXApp {
 
     REXSYS_INFO("[xex-verify] {}", xex.string());
     REXSYS_INFO("[xex-verify] accepted SHA-256: {}", fable2::xexverify::kExpectedHashes);
-    const auto r = fable2::xexverify::Check(xex, marker);
+    auto r = fable2::xexverify::Check(xex, marker);
+#if REX_PLATFORM_PS5
+    // FABLE2_TEST_XEX_MISMATCH=1 in ps5-env.txt: act as if the hash didn't
+    // match, to see the error the player would get (the real hash is kept).
+    if (const char* test = std::getenv("FABLE2_TEST_XEX_MISMATCH");
+        test && test[0] == '1' && !skip_hash) {
+      REXSYS_WARN("[xex-verify] FABLE2_TEST_XEX_MISMATCH=1: treating the XEX as a mismatch");
+      r.result = fable2::xexverify::Result::Mismatch;
+    }
+#endif
     switch (r.result) {
       case fable2::xexverify::Result::VerifiedCached:
         REXSYS_INFO("[xex-verify] actual SHA-256: {} (verified on a previous start; "
@@ -547,7 +556,22 @@ class Fable2App : public rex::ReXApp {
             xex.string(), r.actual_hash, fable2::xexverify::kExpectedHashes,
             xex.string(), xex.string());
         REXSYS_ERROR("[xex-verify] {}", msg);
+#if REX_PLATFORM_PS5
+        // Shown as a console notification, which has room for a few lines:
+        // say what's wrong and what to do; the full text is in the log.
+        rex::ShowSimpleMessageBox(
+            rex::SimpleMessageBoxType::Error,
+            std::format("Fable II can't start: default.xex is not a supported Game of the "
+                        "Year version.\n"
+                        "Use the unmodified default.xex, data and nxeart from one GOTY disc "
+                        "(no xextool, no title update).\n"
+                        "SHA-256 {}...{} (details in logs/)",
+                        r.actual_hash.substr(0, 8),
+                        r.actual_hash.size() > 8 ? r.actual_hash.substr(r.actual_hash.size() - 8)
+                                                 : std::string{}));
+#else
         rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
+#endif
         std::exit(1);
       }
       case fable2::xexverify::Result::ReadFailed:
