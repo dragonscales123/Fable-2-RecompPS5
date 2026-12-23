@@ -90,6 +90,13 @@ if(FABLE2_HOTFUNCS)
 else()
     set(HOTFUNC_SOURCES "")
 endif()
+if(PS5 AND NOT FABLE2_HOTFUNCS)
+    # The difficulty settings wrap the recompiled functions (they call the
+    # originals) instead of copying them, so they don't depend on the
+    # generator's output, and the game code calls into them.
+    file(GLOB HOTFUNC_SOURCES CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/hotfunc/difficulty/*.cpp)
+endif()
 
 set(FABLE2_SOURCES
     src/main.cpp
