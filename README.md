@@ -13,7 +13,7 @@ This repository is the PS5 port only. For the Windows version, use [the original
 
 ## 📥 Download and install
 
-Get the latest build from the [Releases](https://github.com/dragonscales123/Fable-2-RecompPS5/releases) page (currently version **1.005.004**, tag `v1.005.004`). Its release notes have the full steps; in short:
+Get the latest build from the [Releases](https://github.com/dragonscales123/Fable-2-RecompPS5/releases) page (currently version **1.007.005**, tag `v1.007.005`). Its release notes have the full steps; in short:
 
 1. Extract your Fable II GOTY `.iso` with **extract-xiso** (or the **Xisogui** front end).
 2. Unzip the release (a `PPSA99214` folder) and copy everything from the extracted game into it, next to `eboot.bin`.
@@ -29,6 +29,7 @@ You need a PS5 that runs homebrew, FTP access to it, and about 7 GB of free spac
 - **Up to 60 fps:** held at the 60 fps cap in most of the game; the busiest areas run in the high 40s at 2x (see [Performance](#-performance)).
 - **2x internal resolution by default** (2560x1440), output at 4K.
 - **In-game graphics menu:** click the **touchpad** and press **Options** together.
+- **Difficulty settings** (Easy, Medium, Hard, Hardcore) from upstream, chosen when you start a new game.
 - **Optional frame generation** with your own copy of Lossless Scaling (30 fps shown as about 60).
 - **The PS5's on-screen keyboard** whenever the game asks you to type (naming your dog, for instance).
 - **Shader cache** kept between runs, so effects don't hitch the first time they appear.
@@ -75,6 +76,7 @@ Benchmark: the busiest view of Bowerstone Market, walking toward the crowd in th
 | Public Beta 2 and 3 | ~50 fps | ~47–48 fps |
 | 1.005.004, accurate depth on (default) | — | ~42 fps |
 | 1.005.004, accurate depth off | — | ~47 fps |
+| 1.007.005, accurate depth on (default) | — | ~42 fps (unchanged) |
 | With frame generation | — | 30 fps, shown as ~60 |
 
 Quieter views reach the 60 fps cap.
@@ -85,7 +87,19 @@ Quieter views reach the 60 fps cap.
 
 ### Version numbers
 
-Since 1.005.004, releases are numbered **`1.MMM.BBB`**: the [upstream Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) version the port is based on (1.5 → `1.005`) and the PS5 build number (`004`, `005`, …). The first is **`1.005.004`**, after Public Betas 1–3 (builds 1–3). The PS5 and the Recomp Store see it as the game's version, so updates are detected properly; the debug overlay and the log show it too. Releases are tagged `v1.005.004` and so on. [docs/PS5.md](docs/PS5.md#version-numbers) has the details.
+Since 1.005.004, releases are numbered **`1.MMM.BBB`**: the [upstream Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) version the port is based on (1.5 → `1.005`, 1.7 → `1.007`) and the PS5 build number (`004`, `005`, …). The first is **`1.005.004`**, after Public Betas 1–3 (builds 1–3). The PS5 and the Recomp Store see it as the game's version, so updates are detected properly; the debug overlay and the log show it too. Releases are tagged `v1.005.004` and so on. [docs/PS5.md](docs/PS5.md#version-numbers) has the details.
+
+### 1.007.005 (2026-12-23)
+
+- **Updated to upstream Fable 2 Recomp 1.7.0.** The game side of about 210 upstream changes, among them:
+  - **Difficulty settings:** Easy, Medium, Hard or Hardcore, chosen when you start a new game.
+  - **Fortune's Tower** no longer draws "Adjust Bet" under "Take Offer".
+  - **Translated text** for the recomp's own menus and messages (`locales.txt`).
+  - Fixes for texture morphing during zone loads, GUI bank loading and many smaller issues.
+
+  The PS5 keeps its own graphics pipeline: upstream's new Steam Deck and Linux renderer isn't included.
+- **Startup errors on screen.** If the game can't start, it now shows why and waits for Cross or Circle instead of closing without a word. The most common cause is a `default.xex` that isn't a supported Game of the Year one (an original 2008 disc, or an XEX changed with xextool or a title update).
+- **The graphics menu no longer opens the pause menu.** Touchpad + Options opens only the graphics menu; Options alone still opens the pause menu.
 
 ### 1.005.004 (2026-12-04)
 
@@ -137,7 +151,7 @@ Everything the game writes goes next to `eboot.bin` in `/data/homebrew/PPSA99214
 
 ### Updating to a newer build
 
-Replace `eboot.bin`, `sce_sys/`, `sce_module/`, `data/scripts/recomp/` and the text files from the release. Keep your game files, `saves/` and `ps5-graphics.txt`.
+Replace `eboot.bin`, `sce_sys/`, `sce_module/`, `data/scripts/recomp/`, `assets/`, `locales.txt` and the other text files from the release. Keep your game files, `saves/` and `ps5-graphics.txt`.
 
 ---
 
@@ -145,7 +159,9 @@ Replace `eboot.bin`, `sce_sys/`, `sce_module/`, `data/scripts/recomp/` and the t
 
 - The busiest areas still run below 60 fps without frame generation.
 - With **Accurate depth** off, the glowing trail disappears when you look straight along it.
-- Opening the graphics menu can also briefly open the map or the pause menu, depending on which button lands first.
+- Upstream's **cloth interpolation** (smoother capes and skirts) is off on the PS5: there it threw large stretched triangles around characters.
+- **Photo mode** from upstream can't be opened with a controller on the PS5 (its shortcut is the PS button), and its colour filters have no effect there.
+- The **pub games** keep their original controller prompts (upstream's keyboard versions don't apply).
 - With frame generation on, there can be a slight shimmer around your character when moving.
 
 **Working on next:** a locked 60 fps in the heaviest areas at 2x, and making accurate depth cheaper.
@@ -186,6 +202,7 @@ The SDK is the submodule `thirdparty/rexglue-sdk`: [dragonscales123/rexglue-sdk-
 - **ReXGlue SDK** by Tom Clay, BSD-style license, with portions from the Xenia project.
 - **PS5 toolchain and Vulkan driver** (payload SDK, PS5_Vulkan with Mesa's RADV) by mihawk-99 and contributors.
 - **Frame generation backend** from **lsfg-vk** and the **Eden Emulator Project**, by way of [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg): GPL-3.0-or-later. Builds that include it (Public Beta 3 onward) are distributed under the GPL-3.0 as a whole; the release zips carry `THIRD_PARTY_NOTICES.txt` and `LICENSE-GPL-3.0.txt`. Lossless Scaling is a separate paid app, and none of it is included.
+- **zlib-ng** (zlib license) for the game's compressed data, and the **Google Sans** font (SIL Open Font License, `assets/fonts/Google Sans/OFL.txt`), as in upstream.
 - **PS5 port** by Dragonscales.
 
 Fable II is a trademark of Microsoft. This project is not affiliated with Microsoft, Lionhead or Sony.

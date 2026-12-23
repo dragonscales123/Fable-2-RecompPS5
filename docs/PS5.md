@@ -86,9 +86,9 @@ and the build uses it in place of the placeholder.
 Each release is numbered `1.MMM.BBB`: the major version of the upstream
 [Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) release the port is
 based on, its minor version (three digits; `ps5/upstream-version.txt`, now
-`1.5`) and the PS5 build number from `ps5/build-number.txt` (three digits).
-Build 4 on upstream 1.5 is `1.005.004`; Public Betas 1-3 count as builds 1-3,
-and a merge of a later upstream (1.6) would give `1.006.<build>`. Upstream's
+`1.7`) and the PS5 build number from `ps5/build-number.txt` (three digits).
+Build 4 on upstream 1.5 was `1.005.004` (Public Betas 1-3 count as builds 1-3);
+build 5 on upstream 1.7 is `1.007.005`. Upstream's
 patch number is left out, so the build number alone keeps every release higher
 than the last.
 

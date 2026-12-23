@@ -24,3 +24,14 @@ Nothing of Lossless Scaling is distributed with this build.
 The rest of the port is built on the ReXGlue SDK (BSD-style license, portions
 from the Xenia project) and himdo's Fable 2 recompilation (MIT); see their
 repositories for their license texts.
+
+zlib-ng
+-------
+The game's compressed data is read with zlib-ng
+(https://github.com/zlib-ng/zlib-ng), Copyright (C) 1995-2024 Jean-loup Gailly
+and Mark Adler, under the zlib license (LICENSE.md in that repository).
+
+Google Sans
+-----------
+assets/fonts/Google Sans/ holds the Google Sans font, under the SIL Open Font
+License 1.1; the license text is next to it (OFL.txt).
