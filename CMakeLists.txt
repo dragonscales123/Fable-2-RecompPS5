@@ -681,7 +681,9 @@ elseif(WIN32)
     endif()
 endif()
 
-# Native zlib-ng for the game's inflate (src/core/hotfunc/zlib/NativeInflate.cpp).
-if(FABLE2_HOTFUNCS)
+# Native zlib-ng for the game's inflate (src/core/hotfunc/zlib/NativeInflate.cpp),
+# and for the GUI banks, photo mode icons and pub game movies (src/gui), which
+# the PS5 build needs too even without the hotfuncs.
+if(FABLE2_HOTFUNCS OR PS5)
     include(src/core/hotfunc/zlib/native_inflate.cmake)
 endif()
