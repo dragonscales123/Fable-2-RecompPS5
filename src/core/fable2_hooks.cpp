@@ -17,6 +17,7 @@
 
 #include <rex/ppc/context.h>  // PPCRegister (union with u64/s64/u32/... views)
 #include <rex/logging/macros.h>
+#include <rex/platform.h>
 
 #include <string>
 
@@ -610,6 +611,15 @@ namespace {
 
 bool InterpolationEnabled() {
   static const bool enabled = [] {
+#if REX_PLATFORM_PS5
+    // On the PS5 the cloth hooks threw large stretched triangles around the
+    // characters in the gypsy camp (gone with interpolation off), so they stay
+    // off there until that is understood.
+    if (fable2::config::Get().interpolation) {
+      REXSYS_INFO("[interpolation] off on PS5 (cloth glitches with it on)");
+    }
+    return false;
+#endif
     const bool on = fable2::config::Get().interpolation;
     if (on) {
       REXSYS_INFO("[interpolation] on: cloth colliders blended between poses, "
