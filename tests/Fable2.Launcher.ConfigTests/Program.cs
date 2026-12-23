@@ -9,6 +9,9 @@ Directory.CreateDirectory(testDirectory);
 
 try
 {
+    PortuguesePackTests.Run(Path.Combine(testDirectory, "pack"));
+    LocalizationTests.Run(Path.Combine(testDirectory, "localization"));
+    PrepareStepTests.Run(Path.Combine(testDirectory, "prepare"));
     string configPath = Path.Combine(testDirectory, "fable_2.toml");
     const string original = "# existing config\nresolution = \"720p\" # keep this note\ncustom_mod = true\n";
     File.WriteAllText(configPath, original);
@@ -38,7 +41,6 @@ try
     Require(roundTrip["resolution"] == "\"1080p\"", "roundtrip resolution failed");
     Require(roundTrip["custom_mod"] == "true", "roundtrip unknown setting failed");
     Console.WriteLine("Launcher configuration roundtrip passed.");
-
 
     foreach (string aa in new[] { "none", "fxaa", "fxaa_extreme" })
     {
@@ -70,6 +72,39 @@ try
         RequireThrows(() => GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, invalid), "unsupported FPS preset accepted");
     Require(GraphicsOptions.FrameLimits.Any(option => option.Value == "144"), "144 FPS preset missing");
     Console.WriteLine("30/60/120/144/165/240/unlimited mapping, validation and persistence passed.");
+    Require(GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true)["host_frame_limit"] == "0", "host FPS limit is not off by default");
+    foreach (string cap in GraphicsOptions.HostFrameLimits.Select(option => option.Value))
+    {
+        var hostCapped = GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, "60", cap);
+        Require(hostCapped["host_frame_limit"] == cap && hostCapped["frame_limit"] == "60", "host FPS limit mapping failed");
+        LauncherConfigFile.WriteValues(configPath, hostCapped, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)["host_frame_limit"] == cap, "host FPS limit roundtrip failed");
+    }
+    foreach (string invalid in new[] { "-1", "241", "61", "unknown" })
+        RequireThrows(() => GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, "0", invalid), "unsupported host FPS preset accepted");
+    Console.WriteLine("Host FPS limit mapping, validation and persistence passed.");
+
+    // The footer's Renderer picker: the gpu_plugin cvar is a managed key, the
+    // per-OS option lists are right, and the value roundtrips through the
+    // managed write path the launcher saves with.
+    Require(GraphicsSettings.ManagedKeys.Contains("gpu_plugin"), "gpu_plugin is not a managed key");
+    Require(GraphicsOptions.Renderers.Any(option => option.Value == GraphicsOptions.DefaultRenderer),
+            "the default renderer is not offered");
+    if (OperatingSystem.IsWindows())
+        Require(GraphicsOptions.Renderers.Length == 2 &&
+                    GraphicsOptions.Renderers.Any(option => option.Value == "xenos-vulkan"),
+                "Windows must offer D3D12 and Vulkan");
+    else
+        Require(GraphicsOptions.Renderers.Length == 1 && GraphicsOptions.Renderers[0].Value == "xenos",
+                "Linux must offer Vulkan only");
+    var rendererChoice = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["gpu_plugin"] = "xenos-vulkan"
+    };
+    LauncherConfigFile.WriteValues(configPath, rendererChoice, GraphicsSettings.ManagedKeys);
+    Require(LauncherConfigFile.ReadValues(configPath)["gpu_plugin"] == "xenos-vulkan",
+            "gpu_plugin roundtrip failed");
+    Console.WriteLine("Renderer selection persistence passed.");
 
     var preferred = GraphicsSettings.Create("4k", "3", "4", "fxaa", "windowed", false, "60");
     string preferencesPath = Path.Combine(testDirectory, "launcher-settings.toml");
@@ -96,17 +131,20 @@ try
     Require(LauncherConfigFile.ReadValues(tablePath)["vsync"] == "false", "root value not loaded");
     Console.WriteLine("Graphics options, anti-aliasing and table preservation passed.");
 
-    string appXaml = Path.Combine(AppContext.BaseDirectory, "TestData", "App.xaml");
-    XNamespace xamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    var styles = XDocument.Load(appXaml).Descendants(xamlNamespace + "Style").ToList();
-    var textStyle = styles.Single(style => (string?)style.Attribute("TargetType") == "TextBlock");
-    Require(!textStyle.Elements(xamlNamespace + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Foreground"),
-        "global TextBlock foreground overrides dropdown text inheritance");
-    foreach (string control in new[] { "ComboBox", "ComboBoxItem" })
+    // The launcher's theme (App.axaml): the dropdown contrast styles must
+    // stay, and no global TextBlock style may force a foreground (that would
+    // override the dropdowns' own colours, the regression the WPF test caught).
+    string appXaml = Path.Combine(AppContext.BaseDirectory, "TestData", "App.axaml");
+    XNamespace axaml = "https://github.com/avaloniaui";
+    var styles = XDocument.Load(appXaml).Descendants(axaml + "Style").ToList();
+    Require(!styles.Any(style => ((string?)style.Attribute("Selector"))?.Contains("TextBlock") == true &&
+                                 style.Elements(axaml + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Foreground")),
+        "a global TextBlock style would override the dropdown text colours");
+    foreach (string selector in new[] { "ComboBox", "ComboBoxItem" })
     {
-        var style = styles.Single(style => (string?)style.Attribute("TargetType") == control);
-        Require(style.Elements(xamlNamespace + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Foreground" && (string?)setter.Attribute("Value") == "#FF172020"), "dropdown foreground regression");
-        Require(style.Elements(xamlNamespace + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Background" && (string?)setter.Attribute("Value") == "#FFF3EEE4"), "dropdown background regression");
+        var style = styles.Single(style => (string?)style.Attribute("Selector") == selector);
+        Require(style.Elements(axaml + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Foreground" && (string?)setter.Attribute("Value") == "#FF172020"), "dropdown foreground regression");
+        Require(style.Elements(axaml + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Background" && (string?)setter.Attribute("Value") == "#FFF3EEE4"), "dropdown background regression");
     }
     Console.WriteLine("Dropdown text inheritance and contrast styles passed.");
 
@@ -247,6 +285,24 @@ try
             "Disc path escaped the output folder: " + unsafePath);
     }
     Console.WriteLine("Disc paths cannot escape the output folder passed.");
+
+    // A file that is not an Xbox 360 disc must be refused, not scanned forever.
+    // Each case runs with a time limit so a scan that never ends fails the test.
+    foreach (int size in new[] { 0, 10, 20, 21, 4096 })
+    {
+        string notADisc = Path.Combine(testDirectory, "not-a-disc-" + size + ".iso");
+        File.WriteAllBytes(notADisc, new byte[size]);
+        Exception? scanError = null;
+        var scan = Task.Run(() =>
+        {
+            try { X360Extract.X360Disc.Open(notADisc).Dispose(); }
+            catch (Exception ex) { scanError = ex; }
+        });
+        Require(scan.Wait(TimeSpan.FromSeconds(60)), "scanning a " + size + "-byte file without a disc header did not finish");
+        Require(scanError is InvalidDataException,
+            "a " + size + "-byte file without a disc header was not refused: " + (scanError?.GetType().Name ?? "no exception"));
+    }
+    Console.WriteLine("Files without a disc header are refused passed.");
     // A synthetic extra locale proves that no classifier branch needs adding.
     GameVersion extra = supported[0] with { Id = "synthetic-locale", Hash = new string('a', 64),
         Name = "Synthetic locale", Language = 6 };
@@ -257,7 +313,7 @@ try
     Require(!GameCompatibilityInspector.Classify(extra.Hash, _ => true, _ => false,
         [extra with { CodeGroup = "unverified" }]).Supported, "unvalidated guest-code group accepted");
 
-    File.WriteAllText(Path.Combine(testDirectory, "fable_2.exe"), "synthetic fixture, not an executable");
+    File.WriteAllText(Path.Combine(testDirectory, UpgradePaths.Game), "synthetic fixture, not an executable");
     string descriptorPath = Path.Combine(testDirectory, "fable2_build.json");
     // Marker predicates: every required file present, but never the version's
     // own reject markers, so classification cannot fall into "mixed content".
@@ -295,23 +351,109 @@ try
         GameCompatibilityInspector.Classify(malformedProbe.Hash, p => HasFile(malformedProbe, p), p => HasDirectory(malformedProbe, p))), "malformed descriptor accepted");
     Console.WriteLine("Catalogue-driven allow/deny, marker, extra-locale and native-profile tests passed.");
 
+    // Launch plan: separate build and game folders, so a swapped path can't pass.
+    string planRoot = Path.Combine(testDirectory, "launch-plan");
+    string buildFolder = Path.Combine(planRoot, "build");
+    string gameFolder = Path.Combine(planRoot, "game");
+    string emptyBuildFolder = Path.Combine(planRoot, "empty-build");
+    Directory.CreateDirectory(buildFolder);
+    Directory.CreateDirectory(gameFolder);
+    Directory.CreateDirectory(emptyBuildFolder);
+    File.WriteAllText(Path.Combine(buildFolder, UpgradePaths.Game), "synthetic fixture, not an executable");
+    var defaultEdition = new GameCompatibility("Default edition detected", "Supported.", true, GameVersions.DefaultProfile);
+
+    GameLaunchPlan launchPlan = GameLaunchPlanner.Create(buildFolder, gameFolder, defaultEdition);
+    Require(launchPlan.Executable == Path.Combine(Path.GetFullPath(buildFolder), UpgradePaths.Game), "launch plan does not run the build folder's game executable");
+    Require(launchPlan.WorkingDirectory == Path.GetFullPath(buildFolder), "launch plan does not start in the build folder");
+    Require(launchPlan.GameRoot == Path.GetFullPath(gameFolder), "launch plan does not point at the game folder");
+    Require(launchPlan.Arguments.SequenceEqual(new[] { "--game_data_root=" + Path.GetFullPath(gameFolder) }),
+        "launch plan does not tell the game where a separate game folder is");
+    Require(GameLaunchPlanner.Create(buildFolder, buildFolder, defaultEdition).Arguments.Count == 0,
+        "launch plan passes a game folder although the game files are next to fable_2.exe");
+    Require(GameLaunchPlanner.Create(buildFolder, buildFolder + Path.DirectorySeparatorChar, defaultEdition).Arguments.Count == 0,
+        "a trailing separator made the launch plan treat the build folder as a separate game folder");
+
+    // It has a profile, so only the Supported flag can stop it.
+    var unsupportedGame = new GameCompatibility("Title update detected", "This title update is not supported.", false, GameVersions.DefaultProfile);
+    RequireThrowsMessage(() => GameLaunchPlanner.Create(buildFolder, gameFolder, unsupportedGame),
+        "This title update is not supported.", "unsupported game was launched, or its reason was not shown");
+    var supportedWithoutProfile = new GameCompatibility("Odd build detected", "No profile for this build.", true);
+    RequireThrowsMessage(() => GameLaunchPlanner.Create(buildFolder, gameFolder, supportedWithoutProfile),
+        "No profile for this build.", "game without a profile was launched, or its reason was not shown");
+    RequireThrowsMessage(() => GameLaunchPlanner.Create(emptyBuildFolder, gameFolder, defaultEdition),
+        "was not found", "missing game executable was not reported");
+
+    // Inspect: the check the launcher runs on the selected game folder.
+    GameCompatibility emptyFolder = GameCompatibilityInspector.Inspect(gameFolder);
+    Require(emptyFolder.Label == "Content missing" && !emptyFolder.Supported, "game folder without default.xex was not reported");
+    byte[] fakeXex = Encoding.UTF8.GetBytes("not a real default.xex");
+    File.WriteAllBytes(Path.Combine(gameFolder, "default.xex"), fakeXex);
+    string fakeXexHash = Convert.ToHexString(SHA256.HashData(fakeXex)).ToLowerInvariant();
+    GameCompatibility unknownXex = GameCompatibilityInspector.Inspect(gameFolder);
+    Require(unknownXex.Label == "Unknown XEX build" && !unknownXex.Supported, "unknown default.xex was not reported");
+    Require(unknownXex.Message.Contains(fakeXexHash, StringComparison.Ordinal), "unknown default.xex message does not show its SHA-256");
+    Console.WriteLine("Launch plan paths and refusals, and the game folder check passed.");
+
+    // UpdateChecker: only a newer release from this repo counts as an update.
+    static string ReleaseJson(string tag, string page = "https://github.com/himdo/Fable-2-Recomp/releases/tag/x") =>
+        System.Text.Json.JsonSerializer.Serialize(new { tag_name = tag, html_url = page });
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("1.6.0"))?.Version == "1.6.0", "newer release was missed");
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("v1.10.0")) is not null, "versions were compared as text");
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("1.5.0")) is null, "same release counted as an update");
+    Require(UpdateChecker.FindUpdate("1.5", ReleaseJson("1.5.0")) is null, "1.5 and 1.5.0 were treated as different");
+    Require(UpdateChecker.FindUpdate("1.6.0", ReleaseJson("1.5.0")) is null, "older release counted as an update");
+    Require(UpdateChecker.FindUpdate("1.5.0-16-g55e38c4", ReleaseJson("1.5.0")) is null, "git describe version was misread");
+    Require(UpdateChecker.FindUpdate("1.5.0-16-g55e38c4", ReleaseJson("1.5.1")) is not null, "git describe version missed an update");
+    Require(UpdateChecker.FindUpdate("unknown", ReleaseJson("1.6.0")) is null, "unreadable version counted as outdated");
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("1.6.0", "https://example.com/releases/")) is null, "link outside the repo was accepted");
+    string versionFolder = Path.Combine(testDirectory, "version");
+    Directory.CreateDirectory(versionFolder);
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) is null, "missing build file gave a version");
+    File.WriteAllText(Path.Combine(versionFolder, "fable2_build.json"), "{\"profiles\":[]}");
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) is null, "local build gave a version");
+    File.WriteAllText(Path.Combine(versionFolder, "fable2_build.json"), "{\"version\":\"1.5.0\"}");
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) == "1.5.0", "packaged version was not read");
+    File.WriteAllText(Path.Combine(versionFolder, "fable2_build.json"), "{bad");
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) is null, "malformed build file gave a version");
+    Console.WriteLine("Update check tests passed.");
+
+    await ReleaseUpgradeTests.RunAsync(testDirectory);
+
     // Fable2ConfigFile (the Advanced Options page config, fable2_config.toml).
     string advPath = Path.Combine(testDirectory, "fable2_config.toml");
     var advanced = new Fable2ConfigValues
     {
         KeyboardGamepadMap = "LMB:X,RMB:Y,Shift:A,E:A",
         MouseLook = true,
+        PubgameMouseCursor = false,
+        PubgameKeyMap = "Space:A,Backspace:B,XMB1:Y",
         MouseLookScale = 512,
-        DirectMouseLook = true,
+        MouseLookMode = "stick",
+        MouseAimMode = "detect",
+        MouseAimSens = 0.00125,
         UnlockWebsite = true,
         UnlockCe = false,
         SkipIntroVideos = true,
+        HardcoreSaving = true,
         HighTickRate = true,
         HigherHfTickRate = false,
+        GuiEveryHfTick = false,
+        Interpolation = false,
         DisableMotionBlur = true,
+        DisableMsaa = true,
         RealtimeTextureMorphing = true,
         HeroDogTextureReadback = false,
         HotFuncYieldEvery = 4,
+        PreloadGameData = true,
+        OutputChannels = "stereo",
+        PhotoModeEnabled = false,
+        PhotoModeToggleKey = "F7",
+        PhotoModeScreenshotKey = "P",
+        PhotoModeGamepadToggle = "Back + Start",
+        PhotoModeMoveSpeed = 8.0,
+        PhotoModeMouseSensitivity = 0.005,
+        PhotoModeMaxDistance = 25.0,
+        PhotoModeScreenshotFolder = @"D:\Photos\Fable 2",
     };
     Fable2ConfigFile.Write(advPath, advanced);
     string writtenAdv = File.ReadAllText(advPath);
@@ -319,14 +461,48 @@ try
     var readBack = Fable2ConfigFile.Read(advPath);
     Require(readBack.MouseLook, "mouse look roundtrip failed");
     Require(readBack.MouseLookScale == 512, "mouse scale roundtrip failed");
-    Require(readBack.DirectMouseLook, "direct mouse look roundtrip failed");
+    Require(readBack.MouseLookMode == "stick", "mouse look mode roundtrip failed");
+    Require(writtenAdv.Contains("mouse_look_mode = \"stick\""), "mouse_look_mode is not a TOML string");
+    Require(!writtenAdv.Contains("direct_mouse_look"), "the old direct_mouse_look key was written");
+    Require(readBack.MouseAimMode == "detect", "mouse aim mode roundtrip failed");
+    Require(writtenAdv.Contains("mouse_aim_mode = \"detect\""), "mouse_aim_mode is not a TOML string");
+    Require(readBack.MouseAimSens == 0.00125, "mouse aim sensitivity roundtrip failed");
+    Require(writtenAdv.Contains("mouse_aim_sens = 0.00125"), "mouse_aim_sens is not a TOML float");
     Require(!readBack.UnlockCe, "unlock_ce roundtrip failed");
     Require(readBack.SkipIntroVideos, "skip_intro_videos roundtrip failed");
+    Require(readBack.HardcoreSaving, "hardcore_saving roundtrip failed");
     Require(readBack.DisableMotionBlur, "disable_motion_blur roundtrip failed");
+    Require(readBack.DisableMsaa, "disable_msaa roundtrip failed");
     Require(readBack.HighTickRate, "high_tick_rate roundtrip failed");
     Require(!readBack.HigherHfTickRate, "higher_hf_tick_rate roundtrip failed");
+    Require(!readBack.GuiEveryHfTick, "gui_every_hf_tick roundtrip failed");
+    Require(!readBack.Interpolation, "interpolation roundtrip failed");
     Require(readBack.HotFuncYieldEvery == 4, "hotfunc_yield_every roundtrip failed");
+    Require(readBack.PreloadGameData, "preload_game_data roundtrip failed");
+    Require(!readBack.PubgameMouseCursor, "pubgame_mouse_cursor roundtrip failed");
+    Require(readBack.PubgameKeyMap == "Space:A,Backspace:B,XMB1:Y", "pubgame_key_map roundtrip failed");
+    Require(new Fable2ConfigValues().PubgameKeyMap == Fable2ConfigValues.DefaultPubgameKeyMap,
+        "pubgame_key_map default is not DefaultPubgameKeyMap");
     Require(writtenAdv.Contains("[perf]"), "[perf] section was not written");
+    Require(readBack.OutputChannels == "stereo", "audio.output_channels roundtrip failed");
+    Require(writtenAdv.Contains("[audio]") && writtenAdv.Contains("output_channels = \"stereo\""),
+        "[audio] output_channels was not written as a TOML string");
+    Require(writtenAdv.Contains("[photo_mode]"), "[photo_mode] section was not written");
+    Require(!readBack.PhotoModeEnabled, "photo_mode.enabled roundtrip failed");
+    Require(readBack.PhotoModeToggleKey == "F7", "photo_mode.toggle_key roundtrip failed");
+    Require(readBack.PhotoModeScreenshotKey == "P", "photo_mode.screenshot_key roundtrip failed");
+    Require(readBack.PhotoModeGamepadToggle == "Back + Start", "photo_mode.gamepad_toggle roundtrip failed");
+    Require(readBack.PhotoModeMoveSpeed == 8.0, "photo_mode.move_speed roundtrip failed");
+    Require(readBack.PhotoModeMouseSensitivity == 0.005, "photo_mode.mouse_sensitivity roundtrip failed");
+    Require(readBack.PhotoModeMaxDistance == 25.0, "photo_mode.max_distance roundtrip failed");
+    Require(readBack.PhotoModeScreenshotFolder == @"D:\Photos\Fable 2", "photo_mode.screenshot_folder roundtrip failed");
+    Require(writtenAdv.Contains("move_speed = 8.0"), "photo_mode.move_speed must stay a TOML float");
+    // Older files have gamepad_toggle as a boolean (true = Guide, false = off).
+    string legacyPath = Path.Combine(testDirectory, "legacy_photo.toml");
+    File.WriteAllText(legacyPath, "[photo_mode]\ngamepad_toggle = true\n");
+    Require(Fable2ConfigFile.Read(legacyPath).PhotoModeGamepadToggle == "Guide", "legacy gamepad_toggle = true");
+    File.WriteAllText(legacyPath, "[photo_mode]\ngamepad_toggle = false\n");
+    Require(Fable2ConfigFile.Read(legacyPath).PhotoModeGamepadToggle == "Off", "legacy gamepad_toggle = false");
     List<KeybindEntry> parsed = Fable2ConfigFile.ParseKeybinds(readBack.KeyboardGamepadMap);
     Require(parsed.Count == 4, "keybind parse count failed");
     Require(parsed[0].Key == "LMB" && parsed[0].Button == "X" && parsed[3].Key == "E" && parsed[3].Button == "A",
@@ -345,7 +521,145 @@ try
         "unknown section/keys not preserved");
     Require(Fable2ConfigFile.Read(advPath).MouseLookScale == 1024, "mouse scale re-read failed");
     Require(File.Exists(advPath + ".launcher-backup"), "fable2_config backup missing");
+    // mouse_look_mode: unknown values fall back to "direct"; the old
+    // direct_mouse_look key isn't managed, so a save leaves its line alone.
+    string modePath = Path.Combine(testDirectory, "fable2_config_mode.toml");
+    File.WriteAllText(modePath, "config_version = 1\n[input]\nmouse_look_mode = 'fps'\ndirect_mouse_look = true\n");
+    var modeValues = Fable2ConfigFile.Read(modePath);
+    Require(modeValues.MouseLookMode == "direct", "unknown mouse_look_mode did not fall back to direct");
+    Fable2ConfigFile.Write(modePath, modeValues);
+    string modeContent = File.ReadAllText(modePath);
+    Require(modeContent.Contains("mouse_look_mode = \"direct\""), "mouse_look_mode was not rewritten");
+    Require(modeContent.Contains("direct_mouse_look = true"), "the old direct_mouse_look line was changed");
+    // mouse_aim_mode: read in any case, like the game; unknown values fall back
+    // to "both". The aim keys the launcher doesn't show are left alone.
+    string aimPath = Path.Combine(testDirectory, "fable2_config_aim.toml");
+    File.WriteAllText(aimPath, "config_version = 1\n[input]\nmouse_aim_mode = \"RMB\"\nmouse_aim_invert_y = true\n");
+    var aimValues = Fable2ConfigFile.Read(aimPath);
+    Require(aimValues.MouseAimMode == "rmb", "mouse_aim_mode was not read in any case");
+    Require(aimValues.MouseAimSens == 0.0007, "a missing mouse_aim_sens did not keep its default");
+    Fable2ConfigFile.Write(aimPath, aimValues);
+    string aimContent = File.ReadAllText(aimPath);
+    Require(aimContent.Contains("mouse_aim_mode = \"rmb\""), "mouse_aim_mode was not rewritten");
+    Require(aimContent.Contains("mouse_aim_sens = 0.0007"), "a missing mouse_aim_sens was not added");
+    Require(aimContent.Contains("mouse_aim_invert_y = true"), "the unmanaged mouse_aim_invert_y line was changed");
+    File.WriteAllText(aimPath, "config_version = 1\n[input]\nmouse_aim_mode = \"always\"\n");
+    Require(Fable2ConfigFile.Read(aimPath).MouseAimMode == "both", "unknown mouse_aim_mode did not fall back to both");
+    // [audio] output_channels: read in any case, like the game; unknown values
+    // and a missing key fall back to "auto".
+    string audioPath = Path.Combine(testDirectory, "fable2_config_audio.toml");
+    File.WriteAllText(audioPath, "config_version = 1\n[audio]\noutput_channels = \"Stereo\"\n");
+    Require(Fable2ConfigFile.Read(audioPath).OutputChannels == "stereo", "output_channels was not read in any case");
+    File.WriteAllText(audioPath, "config_version = 1\n[audio]\noutput_channels = \"quad\"\n");
+    Require(Fable2ConfigFile.Read(audioPath).OutputChannels == "auto", "unknown output_channels did not fall back to auto");
+    File.WriteAllText(audioPath, "config_version = 1\n");
+    Require(Fable2ConfigFile.Read(audioPath).OutputChannels == "auto", "a missing output_channels did not default to auto");
     Console.WriteLine("Advanced options (fable2_config.toml) roundtrip and preservation passed.");
+
+    // Co-op keys: enable_coop, coop_join_in_game_only, coop_player2_profile,
+    // device_assignment and player 2's own keyboard map all have to survive a read/write
+    // round trip, and a file that predates them has to keep the defaults the game itself
+    // would use (coop_join_in_game_only = true, which keeps player 2 off the front end,
+    // and coop_player2_profile = true, without which the co-op join screen freezes).
+    string coopPath = Path.Combine(testDirectory, "fable2_config_coop.toml");
+    File.WriteAllText(coopPath, "config_version = 1\n[input]\nmouse_look = true\n");
+    var coopDefaults = Fable2ConfigFile.Read(coopPath);
+    Require(!coopDefaults.EnableCoop, "enable_coop did not default to false");
+    Require(coopDefaults.CoopJoinInGameOnly, "coop_join_in_game_only did not default to true");
+    Require(coopDefaults.CoopPlayer2Profile, "coop_player2_profile did not default to true");
+    Require(coopDefaults.DeviceAssignment == "P1:keyboard,P2:gamepad1",
+        "device_assignment did not keep its default");
+    Require(coopDefaults.KeyboardGamepadMap2 == Fable2ConfigValues.DefaultKeyboardGamepadMap2,
+        "keyboard_gamepad_map_p2 did not keep its default");
+
+    coopDefaults.EnableCoop = true;
+    coopDefaults.CoopJoinInGameOnly = false;
+    coopDefaults.CoopPlayer2Profile = false;
+    coopDefaults.DeviceAssignment = "P1:gamepad1,P2:keyboard";
+    coopDefaults.KeyboardGamepadMap2 = "Numpad0:A,Numpad8:RStickUp";
+    Fable2ConfigFile.Write(coopPath, coopDefaults);
+    var coopReread = Fable2ConfigFile.Read(coopPath);
+    Require(coopReread.EnableCoop, "enable_coop did not round-trip");
+    Require(!coopReread.CoopJoinInGameOnly, "coop_join_in_game_only did not round-trip");
+    Require(!coopReread.CoopPlayer2Profile, "coop_player2_profile did not round-trip");
+    Require(coopReread.DeviceAssignment == "P1:gamepad1,P2:keyboard",
+        "device_assignment did not round-trip");
+    Require(coopReread.KeyboardGamepadMap2 == "Numpad0:A,Numpad8:RStickUp",
+        "keyboard_gamepad_map_p2 did not round-trip");
+
+    // The file carries each player's device twice -- once inside device_assignment and
+    // once as its own line, which the game lets win -- so a save here writes both from
+    // the same pick. RecompLauncher's settings page shows one row per player and writes
+    // those two lines, and a launcher save must not leave them saying something else.
+    Require(Fable2ConfigFile.DeviceOf("P1:gamepad2,P2:keyboard", 1) == "gamepad2"
+            && Fable2ConfigFile.DeviceOf("P2:keyboard", 2) == "keyboard",
+        "DeviceOf did not read one player's device out of an assignment");
+    Require(Fable2ConfigFile.DeviceOf("P1:keyboard", 2) == "gamepad1"
+            && Fable2ConfigFile.DeviceOf(null, 1) == "keyboard"
+            && Fable2ConfigFile.DeviceOf("  p1 : GAMEPAD3 ", 1) == "GAMEPAD3",
+        "DeviceOf did not fall back to the game's own defaults");
+    coopDefaults.DeviceAssignment = "P1:gamepad2,P2:keyboard";
+    Fable2ConfigFile.Write(coopPath, coopDefaults);
+    string coopText = File.ReadAllText(coopPath);
+    Require(coopText.Contains("player1_device = \"gamepad2\"")
+            && coopText.Contains("player2_device = \"keyboard\""),
+        "a save did not write each player's device line: " + coopText);
+
+    // An empty player 2 map is meaningful (it turns the keyboard off for player 2), so it
+    // must survive as an empty string rather than being refilled with the default.
+    coopReread.KeyboardGamepadMap2 = "";
+    Fable2ConfigFile.Write(coopPath, coopReread);
+    Require(Fable2ConfigFile.Read(coopPath).KeyboardGamepadMap2.Length == 0,
+        "an emptied keyboard_gamepad_map_p2 was not preserved");
+
+    // The right-stick targets player 2 needs for a camera (they have no mouse) must be
+    // offered in the dropdown and survive the keybind parse/build round trip.
+    foreach (string name in new[] { "RStickUp", "RStickDown", "RStickLeft", "RStickRight" })
+        Require(Fable2ConfigFile.ButtonNames.Contains(name), $"{name} is not offered as a guest input");
+    Require(Fable2ConfigFile.BuildKeybinds(Fable2ConfigFile.ParseKeybinds("Numpad8:RStickUp"))
+            == "Numpad8:RStickUp", "a right-stick binding did not round-trip");
+
+    // The shipped player 2 default must not collide with player 1's: both maps are polled
+    // with GetAsyncKeyState, so a shared key would move both heroes at once.
+    var p1Keys = Fable2ConfigFile.ParseKeybinds(Fable2ConfigValues.DefaultKeyboardGamepadMap)
+        .Select(entry => entry.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var sharedKeys = Fable2ConfigFile.ParseKeybinds(Fable2ConfigValues.DefaultKeyboardGamepadMap2)
+        .Select(entry => entry.Key).Where(p1Keys.Contains).ToList();
+    Require(sharedKeys.Count == 0,
+        $"the default player 2 map shares keys with player 1's: {string.Join(", ", sharedKeys)}");
+    // Player 2 joins the game by pressing Start, so the default map has to bind it.
+    Require(Fable2ConfigFile.ParseKeybinds(Fable2ConfigValues.DefaultKeyboardGamepadMap2)
+            .Any(entry => entry.Button == "Pause"),
+        "the default player 2 map has no Start binding, so player 2 could not join");
+    Console.WriteLine("Co-op settings (device assignment, player 2 map, gameplay gate) passed.");
+
+    // LauncherConfigFile.RemoveKeys: clears a cvar the ReXGlue SDK pinned into
+    // fable_2.toml (any cvar whose value ever differed from its compiled
+    // default gets persisted there, and reloaded before fable2_config.toml is
+    // seeded into the same cvar -- see Fable2ConfigFile.SeededCvarKeys), so a
+    // launcher save of fable2_config.toml always wins on the next launch.
+    string rexPath = Path.Combine(testDirectory, "fable_2.toml");
+    File.WriteAllText(rexPath,
+        "# Auto-generated cvar configuration\n" +
+        "device_assignment = 'P1:gamepad1,P2:keyboard'\n" +
+        "mouse_look_scale = 512\n" +
+        "resolution_scale = 2\n" +  // not a seeded cvar: must survive
+        "[some_table]\n" +
+        "device_assignment = \"unrelated, inside a table\"\n");
+    LauncherConfigFile.RemoveKeys(rexPath, Fable2ConfigFile.SeededCvarKeys);
+    string rexContent = File.ReadAllText(rexPath);
+    string rexRoot = rexContent.Substring(0, rexContent.IndexOf("[some_table]", StringComparison.Ordinal));
+    Require(!rexRoot.Contains("device_assignment ="), "seeded cvar device_assignment was not removed");
+    Require(!rexRoot.Contains("mouse_look_scale ="), "seeded cvar mouse_look_scale was not removed");
+    Require(rexRoot.Contains("resolution_scale = 2"), "an unrelated cvar was removed");
+    Require(rexContent.Contains("[some_table]") && rexContent.Contains("unrelated, inside a table"),
+        "a same-named key inside a later table was touched");
+    Require(File.Exists(rexPath + ".launcher-backup"), "fable_2.toml backup missing");
+    string beforeNoOp = File.ReadAllText(rexPath);
+    LauncherConfigFile.RemoveKeys(rexPath, Fable2ConfigFile.SeededCvarKeys);
+    Require(File.ReadAllText(rexPath) == beforeNoOp, "a no-op removal rewrote the file");
+    LauncherConfigFile.RemoveKeys(Path.Combine(testDirectory, "no_such_file.toml"), Fable2ConfigFile.SeededCvarKeys);
+    Console.WriteLine("LauncherConfigFile.RemoveKeys (fable_2.toml cvar pin cleanup) passed.");
 
     if (args.Length > 0)
     {
@@ -369,6 +683,19 @@ static void RequireThrows(Action action, string message)
 {
     try { action(); }
     catch { return; }
+    throw new InvalidOperationException(message);
+}
+
+// Like RequireThrows, but the error must also say `expected`, so a different
+// failure (a crash, say) can't pass in its place.
+static void RequireThrowsMessage(Action action, string expected, string message)
+{
+    try { action(); }
+    catch (InvalidOperationException ex)
+    {
+        if (ex.Message.Contains(expected, StringComparison.Ordinal)) return;
+        throw new InvalidOperationException(message + " (got: " + ex.Message + ")");
+    }
     throw new InvalidOperationException(message);
 }
 

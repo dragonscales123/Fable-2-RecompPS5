@@ -47,6 +47,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <intrin.h>
+#else
+#include <sys/uio.h>
+#include <unistd.h>
 #endif
 
 #include <rex/ppc/context.h>
@@ -452,8 +455,6 @@ inline bool gread(const uint8_t* /*base*/, uint32_t addr, void* dst, size_t n) {
   // Reject protections that fault on read (NOACCESS, guard pages).
   if (mbi.Protect == PAGE_NOACCESS) return false;
   if (mbi.Protect & PAGE_GUARD) return false;
-#endif
-#ifdef _WIN32
   __try {
     std::memcpy(dst, h, n);
     return true;
@@ -461,11 +462,20 @@ inline bool gread(const uint8_t* /*base*/, uint32_t addr, void* dst, size_t n) {
     return false;
   }
 #else
-  // No SEH to catch a faulting read outside Windows: the probe reads nothing.
+#if defined(__linux__)
+  // No SEH here: have the kernel do the copy, so an unmapped or unreadable
+  // page fails the call instead of faulting this thread.
+  struct iovec local = {dst, n};
+  struct iovec remote = {const_cast<uint8_t*>(h), n};
+  return ::process_vm_readv(::getpid(), &local, 1, &remote, 1, 0) ==
+         static_cast<ssize_t>(n);
+#else
+  // No SEH and no process_vm_readv (the PS5): the probe reads nothing.
   (void)h;
   (void)dst;
   (void)n;
   return false;
+#endif
 #endif
 }
 
@@ -677,6 +687,7 @@ inline bool dump_hop_on() {
     const char* v = std::getenv("FABLE2_UIR_IN_HOP");
     return v != nullptr && v[0] == '1';
   }();
+  return on;
 #endif
 }
 

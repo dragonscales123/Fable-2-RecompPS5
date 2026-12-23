@@ -92,7 +92,7 @@ Evidence (all memory-derived, no screenshots): the classifier (1 Hz) reads:
   this is what makes gameplay / cutscenes / pause / options report `?`.
 - **the A / B press** - rising A and B edges in the **final merged pad state**
   (all drivers OR-merged: remote + keyboard + physical). The guest's
-  `XamInputGetState` wrapper (`sub_822B2D60`) is hooked and the button flags
+  `XamInputGetState` wrapper (`InputGetPadState_822B2D60`) is hooked and the button flags
   (`X_INPUT_GAMEPAD_A = 0x1000`, `X_INPUT_GAMEPAD_B = 0x2000`) are read from the
   filled `X_INPUT_STATE` after each call. The prompt and the menu both render UI
   at the same rate, so a rising **A on the prompt** is the discrete event that
@@ -397,6 +397,7 @@ Commands:
 | `{"cmd":"get_state"}` | — | Reply with current resolved snapshot: `{buttons:["A","RT"], triggers:{...}, sticks:{...}, packet_number, ms_until_release: {A: 120}}`. |
 | `{"cmd":"screenshot","path":"C:/shots/step1.png"}` | `path` (required) | Save the current game frame as a PNG (reads the renderer's guest output from the GPU, so it is complete even while other windows cover the game). Reply `{ok, path, width, height, bytes, avg_luma}`. Blocks for a few hundred ms. |
 | `{"cmd":"cvar","name":"mouse_look_scale","value":"512"}` | `name`, optional `value` | Get/set any cvar by name via `rex::cvar` — gives the AI access to the existing knob surface (input map, patches toggles, etc.) for free. |
+| `{"cmd":"console","line":"money; stats","timeout_ms":30000}` | `line` (required; several lines or `;` chains, as typed after `f2`), optional `timeout_ms` (1..600000, default 30000) | Run f2 console commands through the console's own queue and reply once they finish: `{ok, finished, failing, truncated, lines:[...]}`. `ok` is false when they didn't finish in time or a reply is an error (`[tag] ERR ...`, `[lua] error: ...`). The connection is busy until then. Added later; see `docs/feature/remote_console/`. |
 | `{"cmd":"enable"}` / `{"cmd":"disable"}` | — | Toggle the remote pad device (reconnect/disconnect from the guest's view). |
 | `{"cmd":"ping"}` | — | `{"ok":true,"ms":<server processing time>}`. |
 

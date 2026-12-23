@@ -3,8 +3,14 @@
 // Strong override of the recompiled main-loop function MainRenderLoop_82B9CD68
 // (0x82B9CD68; renamed from sub_82B9CD68 in fable_2_manifest.toml). One
 // call per frame; ~33 ms period at the 30 fps cap, see
-// docs/FPS_CAP_INVESTIGATION.md). Counts invocations over 5 s windows and
-// appends `mainloop rate=NN.N/s` lines to fps_meter.log (CWD = exe dir).
+// docs/fix/fps_cap/technical.md). Counts invocations over 5 s windows and
+// appends one line per window to fps_meter.log (CWD = exe dir):
+//   HH:MM:SS t=<s since start> mainloop rate=NN.N/s low1%=NN.N worst=NN.Nms
+//   hitches>50ms=N (total N)
+// low1% is the rate the slowest 1% of the window's frames ran at, worst the
+// longest frame and hitches the frames longer than 50 ms, so stutter shows
+// even when the average looks fine. The wall-clock time lines a window up
+// with the game log.
 // Forward-only: the override just counts, then calls the original
 // __imp__ entry point, so it is safe to leave compiled in.
 //
@@ -14,11 +20,14 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
+#include <vector>
 
 #include <rex/logging.h>
 #include <rex/ppc/func.h>
@@ -141,8 +150,11 @@ extern "C" void MainRenderLoop_82B9CD68(PPCContext& ctx, uint8_t* base) {
     }
     calls.fetch_add(1, std::memory_order_relaxed);
     int64_t start = window_start_us.load(std::memory_order_relaxed);
-    if (start == 0)
-      window_start_us.compare_exchange_strong(start, now_us);
+    if (start == 0) {
+      // First call: open the first window. A failed exchange leaves the start
+      // time another caller just set in `start`.
+      if (window_start_us.compare_exchange_strong(start, now_us)) start = now_us;
+    }
     const uint64_t n = window_calls.fetch_add(1, std::memory_order_relaxed) + 1;
     // Every 5 s. (Also logging whenever n == 1 logged every frame: the
     // window restarts at 0, so the next frame was always n == 1.)
@@ -167,8 +179,9 @@ extern "C" void MainRenderLoop_82B9CD68(PPCContext& ctx, uint8_t* base) {
 #endif
     }
   }
-  // F5 (host) -> run the external Lua file (per-frame, responsive).
-  fable2::f5lua::poll_mainloop(ctx, base);
+  // F5 (run the external Lua file) is not handled here: it runs on the world
+  // thread (fable2::f5lua::poll_world, from console::service_world_thread).
+  fable2::console::poll(ctx, base);
   // Main-menu mod item: keep the relabeled row's string cache fresh.
   fable2::modmenu::on_frame(base);
   __imp__MainRenderLoop_82B9CD68(ctx, base);

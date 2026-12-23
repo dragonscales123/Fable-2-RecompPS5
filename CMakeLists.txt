@@ -44,15 +44,14 @@ if(FABLE2_CODEGEN_TOOL)
     if(NOT EXISTS "${FABLE2_CODEGEN_TOOL}")
         message(FATAL_ERROR "FABLE2_CODEGEN_TOOL does not exist")
     endif()
-    # The official tool must keep its own runtime. Host headers, integration
-    # sources and libraries come from the matched source-built SDK instead.
+    # The tool only ships in the Release SDK, so a Debug host points at it here.
     set_target_properties(rex::rexglue PROPERTIES
         IMPORTED_LOCATION "${FABLE2_CODEGEN_TOOL}"
         IMPORTED_LOCATION_DEBUG "${FABLE2_CODEGEN_TOOL}"
         IMPORTED_LOCATION_RELWITHDEBINFO "${FABLE2_CODEGEN_TOOL}"
         IMPORTED_LOCATION_RELEASE "${FABLE2_CODEGEN_TOOL}")
-    # A staged package still contains the official SDK's other configurations.
-    # Reject selecting those by accident via an old/manual CMake cache.
+    # Reject selecting the other configuration's SDK by accident via an
+    # old/manual CMake cache.
     get_filename_component(FABLE2_PACKAGE_ROOT "${rexglue_DIR}/../../.." ABSOLUTE)
     set(FABLE2_SDK_PROVENANCE "${FABLE2_PACKAGE_ROOT}/renderer-sdk-provenance.json")
     if(WIN32 AND EXISTS "${FABLE2_SDK_PROVENANCE}")
@@ -98,6 +97,9 @@ set(FABLE2_SOURCES
     src/core/fable2_patches.cpp
     src/core/fable2_hooks.cpp
     src/core/fable2_address_scan.cpp
+    src/menu/main_menu.cpp
+    src/gui/keycap_render.cpp
+    src/gui/pubgame_movies.cpp
     ${HOTFUNC_SOURCES}
 )
 if(PS5)
@@ -122,27 +124,61 @@ else()
     add_executable(fable_2 ${FABLE2_SOURCES})
 endif()
 
-# The app's headers live in subfolders (src/core, src/diagnostics, src/input)
-# and are included by bare filename ("fable2_config.h"), so the subfolders
-# must be on the include path of both the app and the recompiled code.
+# The app's headers live in subfolders (src/core, src/diagnostics, src/input,
+# src/menu) and are included by bare filename ("fable2_config.h"), so the
+# subfolders must be on the include path of both the app and the recompiled code.
 set(FABLE2_HEADER_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
     ${CMAKE_CURRENT_SOURCE_DIR}/src/diagnostics
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/input)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/input
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/menu
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gui)
 target_include_directories(fable_2 PRIVATE ${FABLE2_HEADER_DIRS})
 if(TARGET fable_2_recomp)
     target_include_directories(fable_2_recomp PRIVATE ${FABLE2_HEADER_DIRS})
 endif()
 
+# stb_truetype (keycap text rendering, src/gui/keycap_render.cpp). The app's
+# gui headers are self-contained; stb is a thirdparty single-file library.
+target_include_directories(fable_2 PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/stb)
+
 # Stage the Xenos GPU emulation plugin next to the exe (rexglue picks the
 # per-configuration variant: rexgpu-xenosd.dll for Debug, rexgpu-xenos.dll
 # for Release). Without it the game runs with no GPU emulation.
 rexglue_setup_target(fable_2 GPU_PLUGINS xenos)
+# In-tree SDK build (REXSDK_DIR, the Linux path): rex/rex_app.h includes
+# <imgui.h>, which an installed SDK ships in its include dir but the in-tree
+# rex::runtime target does not propagate.
+if(TARGET imgui)
+    target_include_directories(fable_2 PRIVATE
+        $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>)
+endif()
+# Linux: the exe resolves librexruntime.so through its $ORIGIN runpath, so the
+# runtime has to sit next to it (the SDK only stages the GPU plugin there).
+if(UNIX AND NOT APPLE)
+    add_custom_command(TARGET fable_2 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:rex::runtime>
+            $<TARGET_FILE_DIR:fable_2>
+        COMMENT "Staging the ReXGlue runtime next to fable_2"
+        VERBATIM)
+endif()
 add_custom_command(TARGET fable_2 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_BINARY_DIR}/fable2_build.json"
         "$<TARGET_FILE_DIR:fable_2>/fable2_build.json"
     COMMENT "Staging supported game profiles for the launcher"
+    VERBATIM)
+# Stage the string translation file next to the exe. Both the launcher (never
+# wired into the game yet) and the future game-side string loader read
+# locales.txt from beside the exe; the checked-in copy at the repo root is the
+# source of truth and the launcher build stages its own copy as well.
+add_custom_command(TARGET fable_2 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/locales.txt"
+        "$<TARGET_FILE_DIR:fable_2>/locales.txt"
+    COMMENT "Staging the translation strings next to fable_2"
     VERBATIM)
 
 # The app's probe/diagnostic headers (src/diagnostics/*.h) use the standard CRT
@@ -433,22 +469,38 @@ add_custom_command(TARGET fable_2 POST_BUILD
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/StartWithoutAudio.cmd"
             "$<TARGET_FILE_DIR:fable_2>/StartWithoutAudio.cmd")
 
+# Stage the bundled keycap font (Google Sans, Open Font License) next to the
+# exe so the prompt keycaps render identically on every OS (no dependency on
+# host-installed fonts). OFL.txt ships alongside the .ttf as the Open Font
+# License requires. Loaded by src/gui/keycap_render.cpp (LoadFont).
+add_custom_command(TARGET fable_2 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:fable_2>/assets/fonts/Google Sans"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/Google Sans/GoogleSans-VariableFont_GRAD,opsz,wght.ttf"
+            "$<TARGET_FILE_DIR:fable_2>/assets/fonts/Google Sans/GoogleSans-VariableFont_GRAD,opsz,wght.ttf"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/Google Sans/OFL.txt"
+            "$<TARGET_FILE_DIR:fable_2>/assets/fonts/Google Sans/OFL.txt"
+    COMMENT "Staging bundled keycap font (Google Sans + OFL license) next to fable_2.exe")
+
 # --- Vulkan renderer: Stage 2 (source-built plugin, swappable at launch) --
-# The prebuilt plugin above (GPU_PLUGINS xenos) is D3D12-only. The Vulkan
-# backend is built from the (unmodified) SDK source via
-# tools/build_sdk_vulkan.cmd (a Release build) into a separate tree. Stage it
-# next to the exe as rexgpu-xenos-vulkan.dll so the game can swap to Vulkan at
-# launch with --gpu_plugin=xenos-vulkan (see Fable2App::OnPreSetup) - no
-# rebuild of the game required to switch backends. Release-only: the source
-# plugin is a Release build (imports rexruntime.dll), which matches only the
-# Release game (the Debug game links rexruntimed.dll). Skipped (with a note) if
-# the source plugin hasn't been built yet.
+# The plugin GPU_PLUGINS xenos stages above comes from the tooling SDK, which
+# tools/build_runtime_sdk.cmd now builds with BOTH backends, so it already
+# carries D3D12 and Vulkan (the "final override" block below stages it, also
+# under the name --gpu_plugin=xenos-vulkan loads). This block is the legacy
+# Stage-2 flow: a Vulkan plugin built by tools/build_sdk_vulkan.cmd (a Release
+# build) into a separate tree, staged next to the exe as rexgpu-xenos-vulkan.dll
+# so the game can swap to Vulkan at launch with --gpu_plugin=xenos-vulkan (see
+# Fable2App::OnPreSetup) - no rebuild of the game required to switch backends.
+# Release-only: the source plugin is a Release build (imports rexruntime.dll),
+# which matches only the Release game (the Debug game links rexruntimed.dll).
+# Skipped (with a note) if the source plugin hasn't been built yet.
 # SDK locations, resolved relative to this repo (no hardcoded paths).
 # Override on the command line with:
-#   -DREXGLUE_SDK_ROOT=<prebuilt SDK root>    (win-amd64 layout: bin/, include/, lib/)
+#   -DREXGLUE_SDK_ROOT=<staged SDK root>      (win-amd64 layout: bin/, include/, lib/)
 #   -DREXGLUE_SDK_SOURCE=<SDK source tree>    (optional; Vulkan plugin only)
-# The defaults are created by tools/setup_sdk.cmd (prebuilt, auto-run by
-# build.cmd) and tools/setup_sdk_src.cmd (source, only for the Vulkan path).
+# build.cmd sets both, staging the SDK with tools/build_runtime_sdk.cmd.
 if(NOT DEFINED REXGLUE_SDK_ROOT)
     set(REXGLUE_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/rexglue-sdk/win-amd64")
 endif()
@@ -456,6 +508,12 @@ if(NOT DEFINED REXGLUE_SDK_SOURCE)
     set(REXGLUE_SDK_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/rexglue-sdk")
 endif()
 set(FABLE2_SDK_SRC "${REXGLUE_SDK_SOURCE}")
+# Photo mode's ImGui panel (src/core/photo_mode_dialog.h) calls into the ImGui
+# compiled into rexruntime.dll, so it must see the exact imgui.h that DLL was
+# built from (the SDK source tree), not an older copy in the prebuilt SDK.
+if(EXISTS "${REXGLUE_SDK_SOURCE}/thirdparty/imgui/imgui.h")
+    target_include_directories(fable_2 BEFORE PRIVATE "${REXGLUE_SDK_SOURCE}/thirdparty/imgui")
+endif()
 set(FABLE2_SDK_ROOT "${REXGLUE_SDK_ROOT}")
 # Never replace a matched SDK with DLLs left over from an older Vulkan build.
 # (The candidate-existence checks below guard every copy, so the staging is
@@ -513,7 +571,7 @@ if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release")
     # Prefer the source-built runtime/plugin pair over the prebuilt 0.10.0
     # pair (Release only): the source tree carries local fixes the prebuilt
     # SDK lacks (e.g. the vsync present gate in the UI presenter, see
-    # docs/FPS_CAP_INVESTIGATION.md). The source plugin is dual-backend, so a
+    # docs/fix/fps_cap/technical.md). The source plugin is dual-backend, so a
     # plain `fable_2.exe` launch stays D3D12 ("any" picks D3D12).
     if(FABLE2_VULKAN_PLUGIN AND FABLE2_VULKAN_RUNTIME)
         add_custom_command(TARGET fable_2 POST_BUILD
@@ -528,12 +586,19 @@ if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release")
     # recent build always wins - the Vulkan block reads the SDK's
     # out/win-amd64/Release/ tree, which goes stale whenever a D3D12-only SDK
     # rebuild happens (the two share the SDK output tree, last build wins).
+    # The tooling SDK is built with BOTH backends (tools/build_runtime_sdk.cmd
+    # passes REXGLUE_USE_D3D12=ON -DREXGLUE_USE_VULKAN=ON), so rexgpu-xenos.dll
+    # carries D3D12 and Vulkan and rexruntime.dll exports both symbol sets.
+    # Stage it under the second name too: --gpu_plugin=xenos-vulkan loads
+    # rexgpu-xenos-vulkan.dll and forces the "vulkan" backend
+    # (Fable2App::OnPreSetup), while a plain launch stays D3D12 ("any").
     set(FABLE2_TOOLING_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/out/tooling/runtime-sdk/win-amd64/bin")
     if(EXISTS "${FABLE2_TOOLING_RUNTIME_DIR}/rexruntime.dll" AND EXISTS "${FABLE2_TOOLING_RUNTIME_DIR}/rexgpu-xenos.dll")
         add_custom_command(TARGET fable_2 POST_BUILD
           COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FABLE2_TOOLING_RUNTIME_DIR}/rexruntime.dll" "$<TARGET_FILE_DIR:fable_2>/rexruntime.dll"
           COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FABLE2_TOOLING_RUNTIME_DIR}/rexgpu-xenos.dll" "$<TARGET_FILE_DIR:fable_2>/rexgpu-xenos.dll"
-          COMMENT "Staging fresh source-built runtime/plugin (out/tooling/runtime-sdk)")
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FABLE2_TOOLING_RUNTIME_DIR}/rexgpu-xenos.dll" "$<TARGET_FILE_DIR:fable_2>/rexgpu-xenos-vulkan.dll"
+          COMMENT "Staging fresh source-built runtime/plugin (out/tooling/runtime-sdk), also as rexgpu-xenos-vulkan.dll")
     endif()
     # Always stage the ReXGlue runtime/plugin PDBs next to the exe (the
     # runtime is built Release + -g, so these carry full symbols) so the
@@ -599,6 +664,11 @@ if(WIN32 AND FABLE2_NO_PE_CLEAN)
 elseif(WIN32)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
+        execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pefile"
+                        RESULT_VARIABLE FABLE2_PEFILE_MISSING OUTPUT_QUIET ERROR_QUIET)
+        if(FABLE2_PEFILE_MISSING)
+            message(FATAL_ERROR "The post-build PE cleaning needs pefile: ${Python3_EXECUTABLE} -m pip install pefile")
+        endif()
         add_custom_command(TARGET fable_2 POST_BUILD
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tools/repro/clean_pe.py

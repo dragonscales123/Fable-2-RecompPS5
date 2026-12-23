@@ -242,6 +242,13 @@ fi
 mkdir -p "$app/data/scripts/recomp"
 cp "$(dirname "$config_template")/../src/lua/"*.lua "$app/data/scripts/recomp/"
 [[ -f $app/fable2_config.toml ]] || cp "$config_template" "$app/fable2_config.toml"
+# Read from next to the executable (/app0): the game's translated strings
+# (menus, error messages) and the keycap font (Open Font License, which ships
+# with it).
+repo_root=$(dirname "$(dirname "$config_template")")
+cp "$repo_root/locales.txt" "$app/locales.txt"
+mkdir -p "$app/assets/fonts/Google Sans"
+cp "$repo_root/assets/fonts/Google Sans/"* "$app/assets/fonts/Google Sans/"
 (cd "$vulkan/runtime" && sha256sum --check --strict --quiet libc.prx.sha256)
 cp "$vulkan/runtime/libc.prx" "$app/sce_module/libc.prx"
 mv "$work/eboot.elf.new" "$output"
