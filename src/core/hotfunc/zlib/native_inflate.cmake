@@ -16,6 +16,12 @@ set(WITH_GTEST OFF CACHE BOOL "" FORCE)
 set(WITH_GZFILEOP OFF CACHE BOOL "" FORCE)
 set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
 
+if(PS5)
+    # The PS5's stdlib.h declares aligned_alloc only for C11 builds, which
+    # zlib-ng's _POSIX_C_SOURCE hides: use posix_memalign there.
+    set(HAVE_ALIGNED_ALLOC "" CACHE INTERNAL "")
+endif()
+
 FetchContent_Declare(zlibng
     GIT_REPOSITORY https://github.com/zlib-ng/zlib-ng.git
     GIT_TAG 860e4cff7917d93f54f5d7f0bc1d0e8b1a3cb988) # 2.2.4
