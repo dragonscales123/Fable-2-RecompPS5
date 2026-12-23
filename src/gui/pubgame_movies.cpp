@@ -9,7 +9,14 @@
 #include <optional>
 #include <vector>
 
+#if __has_include(<zlib-ng.h>)
 #include <zlib-ng.h>
+#define FABLE2_PUBGAME_MOVIES 1
+#else
+// The PS5 build has no zlib-ng (src/core/hotfunc's native inflate is off
+// there): the pub games keep their original movies, which suit a controller.
+#define FABLE2_PUBGAME_MOVIES 0
+#endif
 
 #include "bank_file.h"
 #include "keycap_render.h"
@@ -26,6 +33,9 @@ std::optional<std::vector<uint8_t>> ReadMovie(const std::filesystem::path& path)
   if (file.size() < 8) return std::nullopt;
   if (file[0] == 'F' && file[1] == 'W' && file[2] == 'S') return file;
   if (file[0] != 'C' || file[1] != 'W' || file[2] != 'S') return std::nullopt;
+#if !FABLE2_PUBGAME_MOVIES
+  return std::nullopt;  // compressed, and no inflate here
+#else
   const uint32_t total = file[4] | (file[5] << 8) | (file[6] << 16) | (uint32_t(file[7]) << 24);
   if (total < 8 || total > (64u << 20)) return std::nullopt;
   std::vector<uint8_t> out(total);
@@ -36,6 +46,7 @@ std::optional<std::vector<uint8_t>> ReadMovie(const std::filesystem::path& path)
       out_len != total - 8)
     return std::nullopt;
   return out;
+#endif
 }
 
 }  // namespace

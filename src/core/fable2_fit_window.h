@@ -93,8 +93,13 @@ inline float FromGuestFloat(uint32_t guest) {
 }
 
 inline void Store(uint32_t* host, float value) {
+#if defined(__clang__) || defined(__GNUC__)
+  // (The PS5's libc++ has no std::atomic_ref.)
+  __atomic_store_n(host, ToGuestFloat(value), __ATOMIC_RELAXED);
+#else
   std::atomic_ref<uint32_t>(*host).store(ToGuestFloat(value),
                                          std::memory_order_relaxed);
+#endif
 }
 
 inline void SetPresenterCvar(std::string_view name, std::string_view value) {
