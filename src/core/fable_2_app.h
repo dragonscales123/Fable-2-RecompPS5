@@ -193,14 +193,12 @@ class Fable2App : public rex::ReXApp {
     std::string plugin = config.gpu_plugin.empty() ? "xenos" : config.gpu_plugin;
     config.gpu_plugin = plugin;
 #if REX_PLATFORM_PS5
-    // Fable II's glowing trail is drawn flat on the ground at the ground's own
-    // depth: with float24 depth stored as host 32-bit floats, tiny
-    // interpolation differences hide it whenever the camera looks along the
-    // path (the Xbox 360's float24 makes the two depths equal). Exact float24
-    // depth in the pixel shader, truncating (conservative depth keeps the
-    // early depth rejection) and once per pixel: ~10% of the GPU at the busy
-    // square instead of ~25% for the rounding, per-sample form. The graphics
-    // menu's "Accurate depth" row (ps5-graphics.txt) turns it off.
+    // Exact float24 depth in the pixel shader ("Accurate depth" in the
+    // graphics menu) is off by default: it hid the glowing trail's real bug
+    // (depth written by a shader not scaled for float24 buffers, fixed in the
+    // SDK's SPIR-V translator) at ~10% of the GPU at the busy square. When the
+    // menu turns it on: truncating (conservative depth keeps the early depth
+    // rejection) and once per pixel.
     {
       auto seed = [](const char* name, const char* value) {
         if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault &&
@@ -208,7 +206,7 @@ class Fable2App : public rex::ReXApp {
           REXSYS_INFO("[fable2-config] seeded {}={}", name, value);
         }
       };
-      seed("depth_float24_convert_in_pixel_shader", "true");
+      seed("depth_float24_convert_in_pixel_shader", "false");
       seed("depth_float24_round", "false");
       seed("depth_float24_convert_per_sample", "false");
     }

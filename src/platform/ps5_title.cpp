@@ -76,17 +76,28 @@ namespace {
 
 // KEY=VALUE lines from a file become environment variables, so REX_* cvar
 // overrides work on the console. Returns false when there's no such file.
-bool ReadKeyValueFile(const char *path, const char *name) {
+bool ReadKeyValueFile(const char *path, const char *name, bool graphics_menu_file = false) {
   FILE *env = std::fopen(path, "r");
   if (!env)
     return false;
+  // Menus before 1.007.006 saved Accurate depth on by default. Since the real
+  // fix for the glowing trail it's off by default, so an older menu file's
+  // setting is ignored; the menu marks the files it writes now.
+  bool menu_v2 = false;
   char line[512];
   while (std::fgets(line, sizeof(line), env)) {
     line[std::strcspn(line, "\r\n")] = '\0';
+    if (std::strncmp(line, "# graphics-menu-version 2", 25) == 0)
+      menu_v2 = true;
     char *equals = std::strchr(line, '=');
     if (line[0] == '#' || !equals)
       continue;
     *equals = '\0';
+    if (graphics_menu_file && !menu_v2 &&
+        std::strcmp(line, "REX_DEPTH_FLOAT24_CONVERT_IN_PIXEL_SHADER") == 0) {
+      Breadcrumb("main: old ps5-graphics.txt: accurate depth setting ignored");
+      continue;
+    }
     setenv(line, equals + 1, 1);
     char crumb[600];
     std::snprintf(crumb, sizeof(crumb), "main: %s %s=%s", name, line, equals + 1);
@@ -101,7 +112,7 @@ bool ReadKeyValueFile(const char *path, const char *name) {
 void ReadEnvFile() {
   if (!ReadKeyValueFile("/app0/ps5-env.txt", "ps5-env.txt"))
     Breadcrumb("main: no ps5-env.txt");
-  ReadKeyValueFile("/app0/ps5-graphics.txt", "ps5-graphics.txt");
+  ReadKeyValueFile("/app0/ps5-graphics.txt", "ps5-graphics.txt", true);
 }
 
 void InitializeTitle() {
