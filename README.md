@@ -13,7 +13,7 @@ This repository is the PS5 port only. For the Windows version, use [the original
 
 ## 📥 Download and install
 
-Get the latest build from the [Releases](https://github.com/dragonscales123/Fable-2-RecompPS5/releases) page (currently version **1.007.005**, tag `v1.007.005`). Its release notes have the full steps; in short:
+Get the latest build from the [Releases](https://github.com/dragonscales123/Fable-2-RecompPS5/releases) page (currently version **1.007.006**, tag `v1.007.006`). Its release notes have the full steps; in short:
 
 1. Extract your Fable II GOTY `.iso` with **extract-xiso** (or the **Xisogui** front end).
 2. Unzip the release (a `PPSA99214` folder) and copy everything from the extracted game into it, next to `eboot.bin`.
@@ -26,7 +26,7 @@ You need a PS5 that runs homebrew, FTP access to it, and about 7 GB of free spac
 ## ✨ Features
 
 - **Plays on the PS5** with a DualSense: in game, with saves, controller input and rumble.
-- **Up to 60 fps:** held at the 60 fps cap in most of the game; the busiest areas run in the high 40s at 2x (see [Performance](#-performance)).
+- **Up to 60 fps:** held at the 60 fps cap in most of the game; the busiest areas run in the low-to-mid 50s at 2x (see [Performance](#-performance)).
 - **2x internal resolution by default** (2560x1440), output at 4K.
 - **In-game graphics menu:** click the **touchpad** and press **Options** together.
 - **Difficulty settings** (Easy, Medium, Hard, Hardcore) from upstream, chosen when you start a new game.
@@ -49,7 +49,7 @@ Click the **touchpad** and press **Options** at the same time. Use the **D-pad**
 | Frame rate cap | 30, 60, Uncapped | Applies immediately |
 | Frame generation | Off, Lossless Quality, Lossless (30 -> 60) | Needs your own `Lossless.dll`; Quality shimmers less |
 | Frame gen detail | Full, Half | Half is faster |
-| Accurate depth | On, Off | On (default) is needed for the glowing trail; Off is faster in busy scenes. Applies after a restart |
+| Accurate depth | On, Off | Off (default) is faster; the glowing trail now shows either way. Applies after a restart |
 
 Your choices are saved to `ps5-graphics.txt` next to `eboot.bin` and kept between launches. Delete that file to go back to the defaults.
 
@@ -77,6 +77,7 @@ Benchmark: the busiest view of Bowerstone Market, walking toward the crowd in th
 | 1.005.004, accurate depth on (default) | — | ~42 fps |
 | 1.005.004, accurate depth off | — | ~47 fps |
 | 1.007.005, accurate depth on (default) | — | ~42 fps (unchanged) |
+| 1.007.006, accurate depth off (default) | — | ~53–55 fps |
 | With frame generation | — | 30 fps, shown as ~60 |
 
 Quieter views reach the 60 fps cap.
@@ -88,6 +89,15 @@ Quieter views reach the 60 fps cap.
 ### Version numbers
 
 Since 1.005.004, releases are numbered **`1.MMM.BBB`**: the [upstream Fable 2 Recomp](https://github.com/himdo/Fable-2-Recomp) version the port is based on (1.5 → `1.005`, 1.7 → `1.007`) and the PS5 build number (`004`, `005`, …). The first is **`1.005.004`**, after Public Betas 1–3 (builds 1–3). The PS5 and the Recomp Store see it as the game's version, so updates are detected properly; the debug overlay and the log show it too. Releases are tagged `v1.005.004` and so on. [docs/PS5.md](docs/PS5.md#version-numbers) has the details.
+
+### 1.007.006 (2026-12-27)
+
+- **Much faster in busy areas:** the busiest view of Bowerstone Market went from about 42 to about 53–55 fps at 2x. The main changes:
+  - **Occlusion queries work.** The game asks the GPU which objects are hidden behind others and skips drawing them; on the PS5 those answers never arrived, so it drew everything. About 40% of what it checks in Bowerstone turns out to be hidden.
+  - **Accurate depth is now off by default.** The glowing trail stays visible without it (shader-written depth is now scaled the way the Xbox 360 expects, a fix from upstream), so the slower mode is no longer needed. If you had changed this setting before, it goes back to Off once.
+  - **Fewer needless copies between render targets** with different layouts (from upstream).
+  - **Less waiting between the GPU emulation threads,** and two pieces of data that the threads kept fighting over moved apart.
+- Diagnostics for performance work stay off unless asked for (`REX_GPU_DIAG_LOG=true` in `ps5-env.txt`).
 
 ### 1.007.005 (2026-12-23)
 
@@ -158,13 +168,12 @@ Replace `eboot.bin`, `sce_sys/`, `sce_module/`, `data/scripts/recomp/`, `assets/
 ## 🐞 Known issues
 
 - The busiest areas still run below 60 fps without frame generation.
-- With **Accurate depth** off, the glowing trail disappears when you look straight along it.
 - Upstream's **cloth interpolation** (smoother capes and skirts) is off on the PS5: there it threw large stretched triangles around characters.
 - **Photo mode** from upstream can't be opened with a controller on the PS5 (its shortcut is the PS button), and its colour filters have no effect there.
 - The **pub games** keep their original controller prompts (upstream's keyboard versions don't apply).
 - With frame generation on, there can be a slight shimmer around your character when moving.
 
-**Working on next:** a locked 60 fps in the heaviest areas at 2x, and making accurate depth cheaper.
+**Working on next:** a locked 60 fps in the heaviest areas at 2x.
 
 ---
 
